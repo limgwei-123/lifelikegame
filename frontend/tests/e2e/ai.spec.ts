@@ -40,7 +40,10 @@ test('AI review: follow-up, edited saved revision, real confirmation and uncerta
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page);
   await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
-  await page.getByRole('tab', { name: '我的', exact: true }).click(); await page.getByRole('button', { name: 'AI 规划', exact: true }).click();
+  await page.getByRole('tab', { name: '我的', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'AI 规划', exact: true })).toHaveCount(0);
+  // The menu entry is temporarily hidden; retain coverage for the preserved page.
+  await page.goto('/me/ai');
   await page.getByLabel('你的目标', { exact: true }).fill('想开始运动'); await page.getByRole('button', { name: '生成计划', exact: true }).click();
   await expect(page.getByText(/每次可以运动多久/)).toBeVisible();
   await page.getByLabel('补充或调整计划', { exact: true }).fill('周一三五，每次半小时'); await page.getByRole('button', { name: '发送补充', exact: true }).click();

@@ -5,7 +5,9 @@ Packages 1–6 include email authentication, session handling, shared UI/theme,
 首页 / 待办 / 冒险 / 我的 navigation, real homepage task workflows, boss adventure, and
 account/appearance settings, goal/scoring/reward management and AI planning.
 
-My → AI planning supports follow-up conversation and an editable draft of 1–3
+The AI planning entry in My is temporarily commented out. Its route and existing
+implementation remain available for later restoration.
+AI planning supports follow-up conversation and an editable draft of 1–3
 daily/weekly tasks, with owned scoring-scheme selection. Generation saves only
 a draft. Confirmation first saves the edited revision, then posts only its
 returned draft ID to `/workflows/ai/confirm` through the Home write queue.
