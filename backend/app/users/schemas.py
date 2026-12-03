@@ -13,6 +13,7 @@ class UserMeResponse(BaseModel):
   display_name: str | None = None
   avatar_key: str = 'leaf'
   timezone: str
+  language: Literal['system', 'zh-CN', 'en'] = 'system'
 
 
 class UpdateProfileRequest(BaseModel):
@@ -21,6 +22,7 @@ class UpdateProfileRequest(BaseModel):
   display_name: str | None = Field(default=None, max_length=30)
   avatar_key: Literal['leaf', 'tree', 'sun', 'book'] | None = None
   timezone: str | None = Field(default=None, max_length=64)
+  language: Literal['system', 'zh-CN', 'en'] | None = None
 
   @field_validator('display_name', mode='before')
   @classmethod
@@ -31,7 +33,7 @@ class UpdateProfileRequest(BaseModel):
         raise ValueError('Display name must not be blank')
     return value
 
-  @field_validator('avatar_key', 'timezone')
+  @field_validator('avatar_key', 'timezone', 'language')
   @classmethod
   def require_value(cls, value):
     if value is None:

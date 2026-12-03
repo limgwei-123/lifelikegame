@@ -1,3 +1,4 @@
+import { t, useLocale } from '../../i18n';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +8,7 @@ import type { AdventureFeedback } from './model';
 import { useReducedMotion } from './useReducedMotion';
 
 export function CompletionToast({ feedback, onDismiss }: { feedback: AdventureFeedback; onDismiss: (id: number) => void }) {
+  useLocale();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
@@ -31,10 +33,10 @@ export function CompletionToast({ feedback, onDismiss }: { feedback: AdventureFe
         boxShadow: '0 8px 28px rgba(20,35,60,0.15)' }}>
       <View style={{ backgroundColor: colors.accentSoft, padding: 10, borderRadius: 13 }}><Icon name={feedback.kind === 'defeat' ? 'award' : 'zap'} color={colors.accent} /></View>
       <View style={{ flex: 1, gap: 5 }}>
-        <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>{feedback.kind === 'defeat' ? `击败了${feedback.defeatedName}` : '命中！-1 HP'}</Text>
-        {feedback.kind === 'defeat' && <Text style={{ color: colors.muted, fontSize: 12 }}>下一站：{feedback.nextName}</Text>}
+        <Text style={{ color: colors.text, fontSize: 14, fontWeight: '800' }}>{feedback.kind === 'defeat' ? t("击败了{0}", [t(feedback.defeatedName || '')]) : t("命中！-1 HP")}</Text>
+        {feedback.kind === 'defeat' && <Text style={{ color: colors.muted, fontSize: 12 }}>{t("下一站：")}{t(feedback.nextName)}</Text>}
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel="收起冒险反馈" onPress={() => onDismiss(feedback.instanceId)} style={{ padding: 10 }}><Icon name="x" size={17} color={colors.muted} /></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={t("收起冒险反馈")} onPress={() => onDismiss(feedback.instanceId)} style={{ padding: 10 }}><Icon name="x" size={17} color={colors.muted} /></Pressable>
     </Animated.View>
   </View>;
 }

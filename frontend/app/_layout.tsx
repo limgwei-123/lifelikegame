@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { SessionGate } from '../src/components/SessionGate';
 import { SessionProvider, useSession } from '../src/session/SessionProvider';
 import { ThemeProvider, useTheme } from '../src/theme/ThemeProvider';
+import { LanguageProvider, SessionLanguage } from '../src/i18n/LanguageProvider';
 
 function Routes() {
   const { status } = useSession();
@@ -19,5 +20,5 @@ function Routes() {
   </>;
 }
 export default function RootLayout() {
-  return <SafeAreaProvider><ThemeProvider><SessionProvider><Routes /></SessionProvider></ThemeProvider></SafeAreaProvider>;
+  return <SafeAreaProvider><LanguageProvider><ThemeProvider><SessionProvider><SessionLanguage /><Routes /></SessionProvider></ThemeProvider></LanguageProvider></SafeAreaProvider>;
 }

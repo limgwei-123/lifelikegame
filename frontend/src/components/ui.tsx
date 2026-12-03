@@ -1,3 +1,4 @@
+import { t, useLocale } from '../i18n';
 import Feather from '@expo/vector-icons/Feather';
 import { useState, type ComponentProps, type ComponentRef, type PropsWithChildren, type Ref } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps, type ViewStyle } from 'react-native';
@@ -19,15 +20,22 @@ export function AdventurerAvatar({ size = 60 }: { size?: number }) {
 }
 
 export function Brand({ large = false }: { large?: boolean }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const size = large ? 43 : 32;
+  const imageSize = isDark ? size * 1.45 : size;
   return <View style={styles.brand}>
-    <AdventurerAvatar size={large ? 43 : 32} />
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center',
+      borderRadius: isDark ? size * 0.25 : 0, overflow: 'hidden' }}>
+      <Image source={isDark ? require('../../assets/brand/logo.jpg') : require('../../assets/brand/logo-light.png')}
+        accessible={false} resizeMode="contain" style={{ width: imageSize, height: imageSize }} />
+    </View>
     <Text style={{ color: colors.text, fontWeight: '800', fontSize: large ? 22 : 16, letterSpacing: -0.5 }}>Lifelikegame</Text>
   </View>;
 }
 
 export function Button({ title, onPress, busy = false, secondary = false, icon, disabled = false, testID, compact = false, accessibilityLabel }:
   { title: string; onPress: () => void; busy?: boolean; secondary?: boolean; icon?: IconName; disabled?: boolean; testID?: string; compact?: boolean; accessibilityLabel?: string }) {
+  useLocale();
   const { colors } = useTheme();
   const unavailable = disabled || busy;
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || title}
@@ -42,6 +50,7 @@ export function Button({ title, onPress, busy = false, secondary = false, icon, 
 
 export function Field({ label, icon, secret = false, inputRef, ...props }:
   TextInputProps & { label: string; icon: IconName; secret?: boolean; inputRef?: Ref<ComponentRef<typeof TextInput>> }) {
+  useLocale();
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -52,7 +61,7 @@ export function Field({ label, icon, secret = false, inputRef, ...props }:
       <TextInput {...props} ref={inputRef} accessibilityLabel={label} placeholderTextColor={colors.muted}
         secureTextEntry={secret && !visible} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         style={[styles.input, { color: colors.text }]} />
-      {secret && <Pressable accessibilityRole="button" accessibilityLabel={visible ? '隐藏密码' : '显示密码'}
+      {secret && <Pressable accessibilityRole="button" accessibilityLabel={visible ? t("隐藏密码") : t("显示密码")}
         onPress={() => setVisible(value => !value)} hitSlop={10} style={styles.eye}>
         <Icon name={visible ? 'eye-off' : 'eye'} color={colors.muted} size={18} />
       </Pressable>}
@@ -66,11 +75,12 @@ export function Card({ children, style }: PropsWithChildren<{ style?: ViewStyle 
 }
 
 export function Message({ text, success = false }: { text: string | null; success?: boolean }) {
+  useLocale();
   const { colors } = useTheme();
   if (!text) return null;
   return <View style={[styles.message, { backgroundColor: success ? colors.successSoft : colors.dangerSoft }]}>
     <Text accessibilityRole="alert" accessibilityLiveRegion="polite"
-      style={{ color: success ? colors.success : colors.danger, fontSize: 13, lineHeight: 21 }}>{text}</Text>
+      style={{ color: success ? colors.success : colors.danger, fontSize: 13, lineHeight: 21 }}>{t(text)}</Text>
   </View>;
 }
 

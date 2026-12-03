@@ -11,11 +11,13 @@ if TYPE_CHECKING:
   from app.models import *
 class User(Base):
   __tablename__ = "users"
-  __table_args__ = (CheckConstraint('auth_version >= 0', name='ck_users_auth_version_nonnegative'),)
+  __table_args__ = (CheckConstraint('auth_version >= 0', name='ck_users_auth_version_nonnegative'),
+    CheckConstraint("language IN ('system', 'zh-CN', 'en')", name='ck_users_language_supported'))
 
   display_name: Mapped[str | None] = mapped_column(String(30), nullable=True)
   avatar_key: Mapped[str] = mapped_column(String(20), default='leaf', server_default='leaf', nullable=False)
   auth_version: Mapped[int] = mapped_column(Integer, default=0, server_default='0', nullable=False)
+  language: Mapped[str] = mapped_column(String(10), default='system', server_default='system', nullable=False)
 
   id: Mapped[uuid.UUID] = mapped_column(
     UUID(as_uuid=True),

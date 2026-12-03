@@ -1,3 +1,4 @@
+import { t, useLocale } from '../i18n';
 import type { ComponentRef } from 'react';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
@@ -13,6 +14,7 @@ import { GuideScrollContext, GuideTarget } from '../features/onboarding/GuideTar
 import { StreakSheet } from '../features/home/StreakSheet';
 
 export function Page({ title, children, footer }: PropsWithChildren<{ title: string; footer?: ReactNode }>) {
+  useLocale();
   const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= 900, narrow = width < 360;
@@ -29,20 +31,20 @@ export function Page({ title, children, footer }: PropsWithChildren<{ title: str
   return <View testID={`page-${title}`} style={{ flex: 1, backgroundColor: colors.background }}>
     <View style={{ paddingTop: Math.max(20, insets.top + 12), paddingBottom: 20, paddingHorizontal: wide ? 40 : narrow ? 16 : 22,
       flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 4, alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderColor: colors.border }}>
-      {wide ? <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{title}</Text> : <Brand />}
+      {wide ? <Text style={{ fontSize: 17, fontWeight: '700', color: colors.text }}>{t(title)}</Text> : <Brand />}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: narrow ? 6 : 10, marginLeft: 'auto' }}>
-      {data && <Pressable accessibilityRole="button" accessibilityLabel={`连续行动 ${data.progress.current_streak} 天`} accessibilityHint="查看行动月历" onPress={() => setStreakOpen(true)} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      {data && <Pressable accessibilityRole="button" accessibilityLabel={t("连续行动 {0} 天", [data.progress.current_streak])} accessibilityHint={t("查看行动月历")} onPress={() => setStreakOpen(true)} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 5 }}>
         <Text accessible={false} style={{ fontSize: 17 }}>🔥</Text>
-        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{data.progress.current_streak} 天</Text>
+        <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{data.progress.current_streak}{t("天")}</Text>
       </Pressable>}
-      <GuideTarget id="header-rewards"><Pressable accessibilityRole="button" accessibilityLabel={`积分 ${user?.current_value ?? 0}`} accessibilityHint="查看奖励" onPress={() => {
+      <GuideTarget id="header-rewards"><Pressable accessibilityRole="button" accessibilityLabel={t("积分 {0}", [user?.current_value ?? 0])} accessibilityHint={t("查看奖励")} onPress={() => {
         if (guide.open && guide.step === 4) void guide.controller.next();
         router.navigate('/me/rewards', { withAnchor: true });
       }} style={{ minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 7 }}>
         <Icon name="award" size={18} color={colors.accent} />
         <Text style={{ color: colors.text, fontSize: 13, fontWeight: '700' }}>{user?.current_value ?? 0}</Text>
       </Pressable></GuideTarget>
-      <Pressable accessibilityRole="button" accessibilityLabel="打开新手教学" disabled={!guide.ready} onPress={guide.start}
+      <Pressable accessibilityRole="button" accessibilityLabel={t("打开新手教学")} disabled={!guide.ready} onPress={guide.start}
         style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}>
         <Icon name="help-circle" size={21} color={colors.muted} />
       </Pressable>

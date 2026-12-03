@@ -10,7 +10,8 @@
       "bundler": "metro",
       "output": "single",
       "name": "Lifelikegame",
-      "lang": "zh-CN"
+      "lang": "en",
+      "favicon": "./assets/brand/logo-light.png"
     },
     "android": {
       "package": "com.lifelikegame.app"
@@ -19,10 +20,21 @@
       "expo-router",
       "expo-secure-store",
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-localization",
+        {
+          "supportedLocales": [
+            "en",
+            "zh-CN"
+          ],
+          "supportsRTL": false
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "icon": "./assets/brand/app-icon-light.png"
   }
 }

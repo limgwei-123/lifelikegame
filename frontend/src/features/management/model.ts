@@ -39,6 +39,6 @@ export function schemePayload(title: string, rows: LevelForm[]): SchemeInput {
 export function rewardPayload(title: string, description: string, cost: string): RewardInput {
   return { title: titleValue(title), description: description.trim() || null, cost_points: integer(cost, false) };
 }
-export function redemptionTitle(entry: Pick<Redemption, 'reward_snapshot_json'>) {
-  return entry.reward_snapshot_json?.title || '已删除的奖励';
+export function redemptionTitle(entry: Pick<Redemption, 'reward_snapshot_json'>, fallback = '已删除的奖励') {
+  return entry.reward_snapshot_json?.title || fallback;
 }

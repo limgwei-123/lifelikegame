@@ -336,3 +336,21 @@ test('failed or late redemption responses cannot deduct points or affect a repla
   assert.equal(await redeeming, false);
   assert.equal(session.getSnapshot().user?.current_value, 10);
 });
+
+
+test('language saves only the current account preference and failed responses retain the old one', async () => {
+  let fail = true;
+  const { home, session, paths } = await fixture(async (path, init) => {
+    if (path !== '/users/me' || init?.method !== 'PATCH') return;
+    assert.deepEqual(JSON.parse(String(init.body)), { language: 'en' });
+    return fail ? json({ message: 'Unavailable' }, 503) : json({ ...user, language: 'en' });
+  });
+  await home.refresh();
+  const generationBefore = paths.filter(path => path === '/tasks_instances/generate').length;
+  assert.equal(await home.saveLanguage('en'), false);
+  assert.equal(session.getSnapshot().user?.language, undefined);
+  fail = false;
+  assert.equal(await home.saveLanguage('en'), true);
+  assert.equal(session.getSnapshot().user?.language, 'en');
+  assert.equal(paths.filter(path => path === '/tasks_instances/generate').length, generationBefore);
+});

@@ -44,6 +44,7 @@ def test_profile_update_persists_without_changing_identity_or_points(client, db,
     before = client.get('/users/me', headers=account['headers']).json()
     assert before.get('display_name') is None
     assert before.get('avatar_key') == 'leaf'
+    assert before.get('language') == 'system'
     response = client.patch('/users/me', headers=account['headers'], json={
         'display_name': '  小冒险家  ', 'avatar_key': 'sun', 'timezone': 'UTC',
     })
@@ -232,3 +233,19 @@ def test_changing_password_does_not_revoke_another_users_token(client, account, 
     assert client.post('/auth/change-password', json={
         'current_password': 'old-password-123', 'new_password': 'new-password-456',
     }).status_code == 401
+
+
+def test_language_preference_is_owned_persistent_and_rejects_invalid_values(client, db, account):
+    original = client.get('/users/me', headers=account['headers']).json()
+    for value in ('en', 'zh-CN', 'system'):
+        response = client.patch('/users/me', headers=account['headers'], json={'language': value})
+        assert response.status_code == 200, response.text
+        assert response.json()['language'] == value
+        saved = client.get('/users/me', headers=account['headers']).json()
+        assert saved['language'] == value
+        assert saved['id'] == original['id'] and saved['current_value'] == original['current_value']
+    for value in ('fr', '', None):
+        assert client.patch('/users/me', headers=account['headers'], json={'language': value}).status_code == 422
+    assert client.patch('/users/me', json={'language': 'en'}).status_code == 401
+    assert client.patch('/users/me', headers=account['headers'], json={'language': 'en', 'user_id': str(uuid4())}).status_code == 422
+    assert client.get('/users/me', headers=account['headers']).json()['language'] == 'system'

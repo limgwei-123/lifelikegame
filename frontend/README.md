@@ -194,7 +194,8 @@ a signed APK/AAB. Builds write ignored `dist/` and `dist-android/` directories.
 
 Dependency audit currently reports a moderate glob-pattern denial-of-service
 advisory in Expo's fingerprint tooling (`@expo/fingerprint` → `minimatch@10`).
-It is build tooling, not the app's task or authentication path. npm's proposed
+It is build tooling, not the app's task or authentication path. The unrelated
+Windows cross-spawn advisory was resolved by updating its lockfile to 7.1.2. npm's proposed
 automatic fix downgrades Expo to SDK 52, so it is not applied. Recheck when
 updating Expo; do not use `npm audit fix --force` on the locked SDK blindly.
 
@@ -230,3 +231,21 @@ seeds an actual saved draft for the browser's simulated vendor reply; authentica
 revision/confirmation, goal/task creation and subsequent scoring are real API calls.
 It drops the first successful confirmation response and verifies same-ID recovery
 without a second revision/goal. This does not verify a live Gemini call.
+
+
+### Languages
+
+The app follows the device/browser's primary language by default: Chinese variants
+use Simplified Chinese, and all other languages use English. In Me → Language,
+players can choose Follow device, 简体中文 or English. The owned account preference
+is stored by PATCH /users/me (`language`: `system`, `zh-CN`, `en`). Existing users
+receive `system` through Alembic migration `b8d0f3a5c721`; run normal deployment
+migrations before serving the updated API. The upgrade does not change user data,
+points, timezone or progress. Downgrade refuses to discard explicit language choices.
+
+UI translations are bundled in `src/i18n/en.ts`, so auth and offline errors do not
+need a translation API. Device storage caches the last preference; the signed-in
+account is authoritative. User-written tasks, goals, rewards and grade names are
+never translated. Dates use the selected UI locale while preserving player-date
+arithmetic and timezone rules. English/unsupported-language browser coverage is in
+`tests/e2e/i18n.spec.ts`; existing Chinese workflows use `locale: zh-CN`.

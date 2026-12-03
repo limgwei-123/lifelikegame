@@ -4,6 +4,7 @@ import type { Completion, CreatedTask, CreateTaskInput, Progress, ScheduleInput,
 import type { GoalDetails, GoalInput, SchemeInput, RewardInput, Reward, Redemption, LedgerEntry, ManagementData, RedeemedReward } from '../../api/management';
 import type { User } from '../../api/types';
 import { isUser } from '../../api/types';
+import type { LanguagePreference } from '../../i18n/model';
 import type { ProfileInput } from '../account/model';
 import type { ConfirmationOutcome } from '../../api/ai';
 import type { SessionController } from '../../session/controller';
@@ -236,6 +237,14 @@ export class HomeController {
     this.session.updateUser(updated, this.context);
     if (previous.timezone !== updated.timezone) await this.repairAfterSave();
   }, '个人资料已保存');
+  saveLanguage = (language: LanguagePreference) => this.mutate(async () => {
+    const previous = this.session.getSnapshot().user;
+    const updated = await this.request<User>('/users/me', { language }, 'PATCH');
+    if (!isUser(updated) || updated.id !== previous?.id || updated.language !== language) {
+      throw new ApiError(502, 'INVALID_RESPONSE', '无法保存语言设置，请重试。');
+    }
+    this.session.updateUser(updated, this.context);
+  }, '语言已保存', false);
   changePassword = (current: string, next: string): Promise<boolean> => {
     if (!this.live() || this.state.busy || this.state.loading) return Promise.resolve(false);
     this.publish({ busy: true, error: null, notice: null });

@@ -1,3 +1,4 @@
+import { t, useLocale } from '../../i18n';
 import type { ComponentRef } from 'react';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -10,6 +11,7 @@ import { tutorialSteps } from './steps';
 import { useCoachFocus } from './useCoachFocus';
 
 export function GuideOverlay({ scope }: { scope: 'page' | 'task' }) {
+  useLocale();
   const guide = useGuide(), { colors } = useTheme();
   const root = useRef<ComponentRef<typeof View>>(null);
   const panel = useRef<ComponentRef<typeof View>>(null);
@@ -69,20 +71,20 @@ export function GuideOverlay({ scope }: { scope: 'page' | 'task' }) {
       <Pressable accessible={false} style={[shade, { top: hole.y + hole.height, bottom: 0, left: 0, right: 0 }]} />
       <View testID="tutorial-highlight" pointerEvents="none" style={{ position: 'absolute', left: hole.x, top: hole.y, width: hole.width, height: hole.height, borderRadius: 14, borderWidth: 2, borderColor: colors.accent }} />
     </> : <Pressable accessible={false} style={[shade, StyleSheet.absoluteFill]} />}
-    <View ref={panel} role="dialog" aria-label="新手教学" accessibilityLabel="新手教学" style={{ position: 'absolute', top, left, width: panelWidth }}
+    <View ref={panel} role="dialog" aria-label={t("新手教学")} accessibilityLabel={t("新手教学")} style={{ position: 'absolute', top, left, width: panelWidth }}
       onLayout={event => setPanelHeight(event.nativeEvent.layout.height)}>
       <Card style={{ padding: 0, borderRadius: 20, overflow: 'hidden' }}><ScrollView style={{ maxHeight: maxPanel }} contentContainerStyle={{ padding: 18, gap: 12 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>新手教学 · {guide.step + 1} / {tutorialSteps.length}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="关闭教学" onPress={close} style={{ padding: 8 }}><Text style={{ color: colors.muted }}>×</Text></Pressable>
+          <Text accessibilityLiveRegion="polite" style={{ color: colors.accent, fontSize: 11, fontWeight: '700' }}>{t("新手教学 ·")}{guide.step + 1} / {tutorialSteps.length}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("关闭教学")} onPress={close} style={{ padding: 8 }}><Text style={{ color: colors.muted }}>×</Text></Pressable>
         </View>
-        <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{hole ? step.title : '正在定位操作区域…'}</Text>
-        <Text style={{ color: colors.muted, lineHeight: 22, fontSize: 13 }}>{step.description}</Text>
+        <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 18, fontWeight: '800' }}>{hole ? t(step.title) : t("正在定位操作区域…")}</Text>
+        <Text style={{ color: colors.muted, lineHeight: 22, fontSize: 13 }}>{t(step.description)}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="跳过教学" onPress={close} style={{ padding: 9 }}><Text style={{ color: colors.muted, fontSize: 12 }}>跳过</Text></Pressable>
-          {!!guide.step && <Pressable accessibilityRole="button" accessibilityLabel="上一步" onPress={() => move(-1)} style={{ padding: 9 }}><Text style={{ color: colors.muted, fontSize: 12 }}>上一步</Text></Pressable>}
+          <Pressable accessibilityRole="button" accessibilityLabel={t("跳过教学")} onPress={close} style={{ padding: 9 }}><Text style={{ color: colors.muted, fontSize: 12 }}>{t("跳过")}</Text></Pressable>
+          {!!guide.step && <Pressable accessibilityRole="button" accessibilityLabel={t("上一步")} onPress={() => move(-1)} style={{ padding: 9 }}><Text style={{ color: colors.muted, fontSize: 12 }}>{t("上一步")}</Text></Pressable>}
           <View style={{ flex: 1 }} />
-          <Button title={guide.step === tutorialSteps.length - 1 ? '开始使用' : '下一步'} disabled={!hole} onPress={() => move(1)} />
+          <Button title={guide.step === tutorialSteps.length - 1 ? t("开始使用") : t("下一步")} disabled={!hole} onPress={() => move(1)} />
         </View>
       </ScrollView></Card>
     </View>

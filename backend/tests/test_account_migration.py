@@ -64,7 +64,7 @@ def test_account_upgrade_preserves_user_password_points_and_progress_and_default
             connection.execute(sa.text('UPDATE users SET auth_version=-1'))
     command.downgrade(config, PREVIOUS)
     assert rows(engine, 'users') == before and rows(engine, 'task_completions') == history
-    assert ScriptDirectory(str(BACKEND / 'alembic')).get_heads() == [REVISION]
+    assert ScriptDirectory(str(BACKEND / 'alembic')).get_heads() == ['b8d0f3a5c721']
 
 
 @pytest.mark.parametrize('field,value', [('display_name', 'Player'), ('avatar_key', 'sun'), ('auth_version', 1)])
@@ -89,3 +89,35 @@ def test_account_downgrade_refuses_losing_profile_or_resetting_revocation(accoun
     assert rows(engine, 'users') == before
     with engine.connect() as connection:
         assert connection.scalar(sa.text('SELECT version_num FROM alembic_version')) == REVISION
+
+
+@pytest.mark.parametrize('offline', [False, True])
+def test_language_migration_preserves_users_and_refuses_losing_saved_preference(account_database, offline):
+    engine, config, user_id = account_database
+    command.upgrade(config, REVISION)
+    before, history = rows(engine, 'users'), rows(engine, 'task_completions')
+    command.upgrade(config, 'head')
+    upgraded = rows(engine, 'users')[0]
+    assert upgraded['language'] == 'system'
+    assert {key: upgraded[key] for key in before[0]} == before[0]
+    assert rows(engine, 'task_completions') == history
+    with pytest.raises(sa.exc.IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(sa.text("UPDATE users SET language='fr'"))
+    with engine.begin() as connection:
+        connection.execute(sa.text("UPDATE users SET language='en'"))
+    if offline:
+        config.output_buffer = StringIO()
+        command.downgrade(config, 'b8d0f3a5c721:a7c9e2d4b610', sql=True)
+        with pytest.raises(sa.exc.DBAPIError, match='explicit language'):
+            with engine.begin() as connection:
+                connection.exec_driver_sql(config.output_buffer.getvalue())
+    else:
+        with pytest.raises(RuntimeError, match='explicit language'):
+            command.downgrade(config, REVISION)
+    assert rows(engine, 'users')[0]['language'] == 'en'
+    with engine.begin() as connection:
+        connection.execute(sa.text("UPDATE users SET language='system'"))
+    command.downgrade(config, REVISION)
+    assert rows(engine, 'users') == before
+    assert rows(engine, 'task_completions') == history

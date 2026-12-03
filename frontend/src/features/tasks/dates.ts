@@ -1,3 +1,4 @@
+import { getLocale } from '../../i18n/store';
 // Calendar-only arithmetic: these values are player dates, never device instants.
 function dateObject(value: string) {
   const [y, m, d] = value.split('-').map(Number);
@@ -28,6 +29,13 @@ export function monthGrid(value: string): (string | null)[] {
   return result;
 }
 export function dateLabel(value: string) {
+  if (getLocale() === 'en') return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(dateObject(value));
   return `${Number(value.slice(5, 7))}月${Number(value.slice(8))}日`;
+}
+export function monthLabel(value: string) {
+  return new Intl.DateTimeFormat(getLocale(), { year: 'numeric', month: 'long', timeZone: 'UTC' }).format(dateObject(value));
+}
+export function fullDateLabel(value: string) {
+  return new Intl.DateTimeFormat(getLocale(), { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', timeZone: 'UTC' }).format(dateObject(value));
 }
 export const weekNames = ['一', '二', '三', '四', '五', '六', '日'];

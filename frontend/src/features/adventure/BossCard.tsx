@@ -1,3 +1,4 @@
+import { t, useLocale } from '../../i18n';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, Text, View } from 'react-native';
 import type { Progress } from '../../api/tasks';
@@ -9,6 +10,7 @@ import { useReducedMotion } from './useReducedMotion';
 
 export function BossCard({ progress, compact = false, feedback, onPress }:
   { progress: Progress; compact?: boolean; feedback?: AdventureFeedback | null; onPress?: () => void }) {
+  useLocale();
   const { colors } = useTheme();
   const { boss } = progress;
   const reduced = useReducedMotion();
@@ -27,7 +29,7 @@ export function BossCard({ progress, compact = false, feedback, onPress }:
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}><Icon name="heart" size={13} color={colors.success} /><Text style={{ color: colors.muted, fontSize: 11 }}>HP</Text></View>
       <Text testID={compact ? 'home-boss-hp' : 'adventure-boss-hp'} style={{ color: colors.text, fontWeight: '700', fontSize: compact ? 12 : 15 }}>{boss.hp} / {boss.max_hp}</Text>
     </View>
-    <View role="progressbar" accessibilityLabel={`${boss.name}剩余血量`} aria-valuemin={0} aria-valuemax={boss.max_hp} aria-valuenow={boss.hp}
+    <View role="progressbar" accessibilityLabel={t("{0}剩余血量", [t(boss.name)])} aria-valuemin={0} aria-valuemax={boss.max_hp} aria-valuenow={boss.hp}
       accessibilityValue={{ min: 0, max: boss.max_hp, now: boss.hp }} style={{ height: compact ? 7 : 10, borderRadius: 10, overflow: 'hidden', backgroundColor: colors.mutedSurface }}>
       <View style={{ height: '100%', width: `${hpFraction(boss) * 100}%`, borderRadius: 10, backgroundColor: colors.success }} />
     </View>
@@ -39,12 +41,12 @@ export function BossCard({ progress, compact = false, feedback, onPress }:
     </Animated.View>
     <View style={{ flex: compact ? 1 : undefined, width: compact ? undefined : '100%', gap: compact ? 10 : 16, alignItems: compact ? 'stretch' : 'center' }}>
       <View style={{ gap: 6, alignItems: compact ? 'flex-start' : 'center' }}>
-        <Text style={{ color: colors.muted, fontSize: 11 }}>第 {boss.round} 轮 · 第 {boss.position} 站</Text>
-        <Text style={{ color: colors.text, fontSize: compact ? 16 : 23, fontWeight: '800' }}>{boss.name}</Text>
+        <Text style={{ color: colors.muted, fontSize: 11 }}>{t('第 {0} 轮 · 第 {1} 站', [boss.round, boss.position])}</Text>
+        <Text style={{ color: colors.text, fontSize: compact ? 16 : 23, fontWeight: '800' }}>{t(boss.name)}</Text>
       </View>
       {hp}
     </View>
     {compact && <Icon name="chevron-right" color={colors.muted} size={18} />}
   </Card></View>;
-  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel="查看冒险" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>{body}</Pressable> : body;
+  return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={t("查看冒险")} onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>{body}</Pressable> : body;
 }
