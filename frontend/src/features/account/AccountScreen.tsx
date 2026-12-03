@@ -1,8 +1,8 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { Page } from '../../components/Page';
-import { Button, Card, Icon, Message, type IconName } from '../../components/ui';
+import { Card, Icon, Message, type IconName } from '../../components/ui';
 import { useSession } from '../../session/SessionProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useHome } from '../home/HomeProvider';
@@ -30,6 +30,8 @@ export function AccountScreen() {
   const modeName = { light: '浅色', dark: '深色', system: '跟随系统' }[preferences.mode];
   return <Page title="我的">
     <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 28, fontWeight: '800' }}>我的</Text>
+    <Pressable testID="profile-card" accessibilityRole="button" accessibilityLabel="个人资料" accessibilityHint="编辑昵称、头像与时区"
+      disabled={busy || pending} onPress={() => open('profile')} style={({ pressed }) => ({ opacity: pressed || busy || pending ? 0.65 : 1 })}>
     <Card style={{ gap: 20 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 18 }}>
         <UserAvatar avatarKey={user?.avatar_key} size={72} />
@@ -40,9 +42,11 @@ export function AccountScreen() {
       </View>
       <View style={{ height: 1, backgroundColor: colors.border }} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><Icon name="globe" size={14} color={colors.muted} />
-        <Text testID="profile-timezone" style={{ color: colors.muted, fontSize: 12 }}>{user?.timezone}</Text>
+        <Text testID="profile-timezone" numberOfLines={1} style={{ flex: 1, color: colors.muted, fontSize: 12 }}>{user?.timezone}</Text>
+        <Icon name="edit-3" size={14} color={colors.accent} /><Text style={{ color: colors.accent, fontSize: 12, fontWeight: '600' }}>编辑资料</Text>
       </View>
     </Card>
+    </Pressable>
     <Message text={error} /><Message text={notice} success />
     <Card style={{ padding: 0, overflow: 'hidden' }}>
       {([
@@ -60,12 +64,16 @@ export function AccountScreen() {
       </Pressable>)}
     </Card>
     <Card style={{ padding: 0, overflow: 'hidden' }}>
-      {row('个人资料', '昵称、头像与时区', 'user', 'profile')}
       {row('修改密码', '账户安全', 'shield', 'password')}
       {row('外观设置', modeName, 'sliders', 'appearance', true)}
     </Card>
-    <View style={{ maxWidth: 340, width: '100%' }}><Button title="退出登录" icon="log-out" secondary busy={pending} disabled={busy}
-      onPress={() => { void session.logout(); }} /></View>
+    <Pressable accessibilityRole="button" accessibilityLabel="退出登录" accessibilityState={{ disabled: busy || pending, busy: pending }} disabled={busy || pending}
+      onPress={() => { void session.logout(); }} style={({ pressed }) => ({ alignSelf: 'center', maxWidth: 340, width: '100%', minHeight: 50,
+        borderRadius: 14, backgroundColor: colors.dangerSoft, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9,
+        opacity: busy || pending ? 0.65 : pressed ? 0.8 : 1 })}>
+      {pending ? <ActivityIndicator color={colors.danger} /> : <Icon name="log-out" size={18} color={colors.danger} />}
+      <Text style={{ color: colors.danger, fontSize: 15, fontWeight: '700' }}>退出登录</Text>
+    </Pressable>
     {panel === 'profile' && <ProfileSheet onClose={() => setPanel(null)} />}
     {panel === 'password' && <PasswordSheet onClose={() => setPanel(null)} />}
     {panel === 'appearance' && <AppearanceSheet onClose={() => setPanel(null)} />}

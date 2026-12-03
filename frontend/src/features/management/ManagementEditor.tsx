@@ -6,9 +6,10 @@ import { Button, Field, Icon, Message } from '../../components/ui';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useHome } from '../home/HomeProvider';
 import { DateField } from '../tasks/Calendar';
+import { sortedScoringLevels } from '../tasks/scoring';
 import { goalPayload, rewardPayload, schemePayload, type GoalForm, type LevelForm } from './model';
 
-export function ManagementEditor({ item, onClose }: { item: EditableItem; onClose: () => void }) {
+export function ManagementEditor({ item, onClose, onSaved }: { item: EditableItem; onClose: () => void; onSaved?: () => void }) {
   const { colors } = useTheme();
   const { data, busy, loading, error, controller } = useHome();
   const [title, setTitle] = useState(item.value?.title || '');
@@ -19,7 +20,7 @@ export function ManagementEditor({ item, onClose }: { item: EditableItem; onClos
     target: goal?.target_date || '', current: goal?.current_value || '', goal: goal?.target_value || '' });
   const [description, setDescription] = useState(reward?.description || '');
   const [cost, setCost] = useState(String(reward?.cost_points ?? ''));
-  const [levels, setLevels] = useState<LevelForm[]>(scheme ? Object.entries(scheme.levels_json || {}).map(([name, points]) => ({ name, points: String(points) })) : [{ name: '完成', points: '1' }]);
+  const [levels, setLevels] = useState<LevelForm[]>(scheme ? sortedScoringLevels(scheme.levels_json).map(([name, points]) => ({ name, points: String(points) })) : [{ name: '完成', points: '1' }]);
   const [validation, setValidation] = useState<string | null>(null);
   const labels = { goals: '目标', scoring: '评分方案', rewards: '奖励' };
   const locked = busy || loading;
@@ -30,7 +31,7 @@ export function ManagementEditor({ item, onClose }: { item: EditableItem; onClos
       const ok = item.kind === 'goals' ? await controller.saveGoal(goalPayload({ ...dates, title }), item.value?.id)
         : item.kind === 'scoring' ? await controller.saveScheme(schemePayload(title, levels), item.value?.id)
           : await controller.saveReward(rewardPayload(title, description, cost), item.value?.id);
-      if (ok) onClose();
+      if (ok) { onClose(); onSaved?.(); }
     } catch (failure) { setValidation(failure instanceof Error ? failure.message : '请检查输入。'); }
   };
   return <Sheet title={`${item.value ? '编辑' : '添加'}${labels[item.kind]}`} busy={busy} onClose={onClose}>

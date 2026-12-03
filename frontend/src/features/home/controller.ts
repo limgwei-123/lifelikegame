@@ -1,4 +1,5 @@
 import { ApiError, type AuthContext } from '../../api/client';
+import type { Activity } from '../../api/activity';
 import type { Completion, CreatedTask, CreateTaskInput, Progress, ScheduleInput, ScoringScheme, Task, TaskInstance, TaskSchedule } from '../../api/tasks';
 import type { GoalDetails, GoalInput, SchemeInput, RewardInput, Reward, Redemption, LedgerEntry, ManagementData, RedeemedReward } from '../../api/management';
 import type { User } from '../../api/types';
@@ -6,13 +7,14 @@ import { isUser } from '../../api/types';
 import type { ProfileInput } from '../account/model';
 import type { ConfirmationOutcome } from '../../api/ai';
 import type { SessionController } from '../../session/controller';
-import { validDate } from '../tasks/dates';
+import { addDays, shiftMonth, validDate } from '../tasks/dates';
 import { completionFeedback, type AdventureFeedback } from '../adventure/model';
 
 export interface HomeData {
   date: string;
   progress: Progress; tasks: Task[]; schedules: TaskSchedule[]; goals: GoalDetails[]; schemes: ScoringScheme[];
   day: TaskInstance[]; pending: TaskInstance[]; month: TaskInstance[];
+  agenda?: { start: string; end: string; rows: TaskInstance[] };
 }
 export interface HomeSnapshot {
   selectedDate: string | null; data: HomeData | null; loading: boolean; busy: boolean;
@@ -38,6 +40,9 @@ export class HomeController {
   private completed = new Set<number>();
   private redeemed = new Set<number>();
   private managementRequested = false;
+  private view: 'date' | 'today' | 'upcoming' = 'date';
+  private upcomingDate: string | null = null;
+  private agendaMonths = 2;
   constructor(private readonly session: SessionController) {
     const context = session.captureAuth();
     if (!context) throw new Error('A signed-in session is required');
@@ -68,13 +73,24 @@ export class HomeController {
   stop = () => { this.active = false; this.epoch++; this.abort.abort(); };
   clearNotice = () => this.publish({ notice: null });
   clearMessages = () => this.publish({ notice: null, error: null });
+  readActivity = (year: number, month: number): Promise<Activity | null> =>
+    this.serial(() => this.request<Activity>(`/progress/activity?year=${year}&month=${month}`), null);
   clearFeedback = (instanceId: number) => {
     if (this.state.feedback?.instanceId === instanceId) this.publish({ feedback: null });
   };
 
   selectDate = (value: string) => {
     if (!validDate(value)) return Promise.resolve();
+    if (this.view === 'upcoming') { this.upcomingDate = value; this.agendaMonths = 2; }
     this.publish({ selectedDate: value, notice: null }); return this.refresh();
+  };
+  showToday = () => { this.view = 'today'; return this.refresh(true); };
+  showUpcoming = () => {
+    this.view = 'upcoming'; this.publish({ selectedDate: this.upcomingDate }); return this.refresh(true);
+  };
+  loadMoreUpcoming = () => {
+    if (this.view !== 'upcoming' || this.state.loading || this.state.busy) return Promise.resolve();
+    this.agendaMonths++; return this.refresh();
   };
   refreshManagement = () => { this.managementRequested = true; return this.refresh(false, true); };
   refresh = (repair = false, management = this.managementRequested): Promise<void> => {
@@ -95,7 +111,7 @@ export class HomeController {
       await this.request('/tasks_instances/generate', { date_instance: progress.today });
       this.repairedDay = `${progress.timezone}:${progress.today}`;
     }
-    const selected = !this.state.selectedDate || (before && before.today !== progress.today && this.state.selectedDate === before.today)
+    const selected = this.view === 'today' || !this.state.selectedDate || (before && before.today !== progress.today && this.state.selectedDate === before.today)
       ? progress.today : this.state.selectedDate;
     const [tasks, schedules, goals, schemes, user, day, pending, month] = await Promise.all([
       this.request<Task[]>('/tasks'), this.request<TaskSchedule[]>('/task_schedules'), this.request<GoalDetails[]>('/goals'),
@@ -105,8 +121,18 @@ export class HomeController {
       this.request<TaskInstance[]>(`/task_instances/month?year=${Number(selected.slice(0, 4))}&month=${Number(selected.slice(5, 7))}`),
     ]);
     if (version !== this.viewVersion) return;
+    let agenda: HomeData['agenda'];
+    if (this.view === 'upcoming') {
+      const first = `${selected.slice(0, 7)}-01`;
+      const extra = await Promise.all(Array.from({ length: this.agendaMonths - 1 }, (_, index) => {
+        const date = shiftMonth(first, index + 1);
+        return this.request<TaskInstance[]>(`/task_instances/month?year=${Number(date.slice(0, 4))}&month=${Number(date.slice(5, 7))}`);
+      }));
+      agenda = { start: selected, end: addDays(shiftMonth(first, this.agendaMonths), -1), rows: [...month, ...extra.flat()] };
+    }
+    if (version !== this.viewVersion) return;
     this.session.updateUser(user, this.context);
-    this.publish({ selectedDate: selected, data: { date: selected, progress, tasks, schedules, goals, schemes, day, pending, month } });
+    this.publish({ selectedDate: selected, data: { date: selected, progress, tasks, schedules, goals, schemes, day, pending, month, ...(agenda ? { agenda } : {}) } });
   }
   private async loadManagement(version: number) {
     const [rewards, redemptions, ledger, points] = await Promise.all([
@@ -277,6 +303,8 @@ export class HomeController {
       this.publish({ lastCompletion: result, feedback: completionFeedback(current.progress, progress, goalTask, result.task_instance.id), data: { ...current, progress,
         day: merge(current.day, i => i.date_instance === this.state.selectedDate),
         month: merge(current.month, i => i.date_instance.slice(0, 7) === this.state.selectedDate?.slice(0, 7)),
+        ...(current.agenda ? { agenda: { ...current.agenda, rows: merge(current.agenda.rows,
+          i => i.date_instance >= current.agenda!.start && i.date_instance <= current.agenda!.end) } } : {}),
         pending: merge(current.pending, i => i.status === 'todo' && i.date_instance <= progress.today) } });
     }, data.tasks.find(t => t.id === instance.task_id)?.goal_id != null ? null : '已完成', false);
   };

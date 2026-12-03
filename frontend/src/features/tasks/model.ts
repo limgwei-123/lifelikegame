@@ -1,9 +1,13 @@
 import type { CreateTaskInput, ScheduleKind, Task, TaskInstance } from '../../api/tasks';
 import { validDate } from './dates';
+import { sortedScoringLevels } from './scoring';
 
 export interface TaskFormValue {
   title: string; description: string; goalId: number | null; schemeId: number | null;
   kind: ScheduleKind; start: string; end: string; days: number[]; monthDay: number;
+}
+export function selectTaskGoal(form: TaskFormValue, goalId: number | null): TaskFormValue {
+  return form.goalId === goalId ? form : { ...form, goalId, schemeId: null };
 }
 export function buildTaskPayload(form: TaskFormValue): CreateTaskInput {
   if (!form.title.trim() || form.title.trim().length > 255) throw new Error('任务名称需要 1–255 个字符。');
@@ -20,7 +24,7 @@ export function buildTaskPayload(form: TaskFormValue): CreateTaskInput {
   };
 }
 export function completionLevels(task: Task, instance: TaskInstance): [string, number][] {
-  return task.goal_id === null ? [] : Object.entries(instance.scoring_snapshot_json ?? {});
+  return task.goal_id === null ? [] : sortedScoringLevels(instance.scoring_snapshot_json);
 }
 export function visibleInstances(selected: string, today: string, day: TaskInstance[], pending: TaskInstance[], tasks: Task[]) {
   const byTask = new Map(tasks.map(t => [t.id, t]));

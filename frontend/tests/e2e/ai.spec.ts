@@ -1,3 +1,4 @@
+import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -21,7 +22,8 @@ test('AI review: follow-up, edited saved revision, real confirmation and uncerta
   // Simulate only the vendor result; draft persistence uses the backend service
   // and actual revisions/confirmation below use the authenticated HTTP APIs.
   const script = readFileSync('tests/e2e/seed-ai-draft.py', 'utf8');
-  const saved = JSON.parse(execFileSync('docker', ['exec', '-i', 'lifelikegame-frontend-review-api', 'python', '-c', script],
+  const fixtureContainer = process.env.E2E_AI_CONTAINER || 'lifelikegame-frontend-review-api';
+  const saved = JSON.parse(execFileSync('docker', ['exec', '-i', fixtureContainer, 'python', '-c', script],
     { input: JSON.stringify({ user_id: user.id, plan }), encoding: 'utf8', timeout: 30_000 }));
   let generation = 0, quota = false; const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -36,6 +38,7 @@ test('AI review: follow-up, edited saved revision, real confirmation and uncerta
   });
   await page.goto('/login'); await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page);
   await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
   await page.getByRole('tab', { name: '我的', exact: true }).click(); await page.getByRole('button', { name: 'AI 规划', exact: true }).click();
   await page.getByLabel('你的目标', { exact: true }).fill('想开始运动'); await page.getByRole('button', { name: '生成计划', exact: true }).click();

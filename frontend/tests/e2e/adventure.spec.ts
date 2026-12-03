@@ -1,3 +1,4 @@
+import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect } from '@playwright/test';
 import type { Progress } from '../../src/api/tasks';
 
@@ -28,6 +29,7 @@ test('real boss hits, defeat, second round, reduced motion and account isolation
   await page.goto('/login');
   await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page);
   const ready = () => expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
   await ready();
   await expect(page.getByTestId('home-boss-hp')).toHaveText('2 / 2');
@@ -88,7 +90,8 @@ test('real boss hits, defeat, second round, reduced motion and account isolation
   await page.getByRole('tab', { name: '我的', exact: true }).click();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await page.getByLabel('邮箱', { exact: true }).fill(other); await page.getByLabel('密码', { exact: true }).fill(password);
-  await page.getByRole('button', { name: '登录', exact: true }).click(); await ready();
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page); await ready();
   await expect(page.getByTestId('home-boss-hp')).toHaveText('2 / 2');
   await expect(page.getByTestId('adventure-feedback')).toBeHidden();
   expect(errors).toEqual([]);

@@ -2,7 +2,7 @@
 
 React Native + Expo Router + TypeScript; one codebase for Android and Web.
 Packages 1–6 include email authentication, session handling, shared UI/theme,
-首页 / 冒险 / 我的 navigation, real homepage task workflows, boss adventure, and
+首页 / 待办 / 冒险 / 我的 navigation, real homepage task workflows, boss adventure, and
 account/appearance settings, goal/scoring/reward management and AI planning.
 
 My → AI planning supports follow-up conversation and an editable draft of 1–3
@@ -32,7 +32,11 @@ successful backend transaction changes the balance. Concurrent clicks share one
 write, failures preserve points, and late responses cannot affect another login.
 Resume refreshes previously requested management data. Redemption history keeps
 the original reward snapshot after renaming/deletion; ledger dates come from
-the backend player date. Secondary routes stay inside My with the same three tabs.
+the backend player date. Secondary routes stay inside My with the same navigation.
+Pressing the My tab always opens its profile/menu root, including after visiting
+rewards through header points or coaching. Goal, scoring and reward list pages
+share Home's compact upper-right add action. Reward coaching highlights that
+header action; editor save controls remain inside their forms.
 
 My opens profile, password and appearance sheets. Nickname, built-in avatar and
 IANA timezone save through `PATCH /users/me`, sharing the serialized authenticated
@@ -61,7 +65,8 @@ confirmed server transition, and all gameplay mutations remain backend-owned.
 Animations respect Web/native reduced-motion preferences, stop on cleanup and
 run only for completion feedback; there are no idle animation loops.
 
-The homepage uses the server's player date, streak and balance; shows overdue
+The homepage stays on the server's today, showing its date without a calendar
+selector. It uses the player's streak and balance; shows overdue
 pending work today; supports once/daily/weekly/monthly task creation, optional
 goals and scoring schemes, snapshot scoring, completion-driven recurrence,
 task edits, pause/resume and deletion. Date/month browsing only reads records.
@@ -69,12 +74,58 @@ Entry/resume may repair current work once per player day; rule changes and
 restoring a paused task explicitly repair it as part of that action. No timer
 or frontend midnight scheduler runs.
 
+Task creation defaults to no goal. Web uses a native dropdown; Android/iOS use
+a bottom-sheet selection list. Changing or clearing a goal resets the scoring
+selection to the system default; scoring controls appear only for goal tasks.
+The compact goal strip sits between the boss card and task list. It shows counts
+for the currently displayed occurrences, filters the task list on selection and
+opens the existing goal editor. Adding a task under a goal filter preselects that
+goal. These counts are not lifetime goal completion percentages. The task-list
+heading has a compact add action instead of a fixed full-width footer. 待办 is
+the second tab. Its week strip expands to a month grid inline, pushing the list
+down instead of opening a modal. Selecting a date lists pending active occurrences
+from that date onward, grouped chronologically. It initially reads the selected
+month and next month through existing APIs; load more extends the range one month.
+It never generates future repeats for display. Returning Home restores server
+today; returning to 待办 preserves its selected date during the session. Task
+forms, completion and management actions are shared. There is no manual refresh icon; entry/resume and task
+writes continue refreshing data through the existing controller.
+
+First login on each device/account opens a contextual spotlight walkthrough over
+real controls: add task, optional goal picker, home goals, boss, header points
+and adding a reward on the actual rewards page. Reward coaching encourages
+personal treats and rest; it creates and redeems nothing automatically.
+The first Next action opens the blank task form and advances once. Finishing the
+coach returns Home. A reward explicitly added from its final step returns Home
+only after saving successfully; failed saves stay editable, and ordinary reward
+management keeps its existing navigation.
+The uncovered control remains interactive; the form walkthrough saves no tasks.
+Modal targets use their own scroll viewport, tooltips scroll on short screens,
+and keyboard focus stays within the current target and coach controls. Close,
+skip or finish persists completion; later logins/reloads stay closed. Header help
+returns to Home and reopens at step 1 without clearing completion. The empty-home
+add-task CTA remains available; task forms have no duplicate onboarding message.
+Completion is stored as `lifelikegame_tutorial_v1_<user-id>` in Web localStorage
+or native SecureStore. Unavailable preferences never block task creation; seen
+state then lasts only for the current mounted session.
+
+Scoring choices and saved scheme previews open in numeric ascending order;
+equal scores preserve their existing order, and occurrence scoring snapshots
+are never rewritten for display. Web dialogs use the visual viewport bounds
+(including zoom and viewport resize), center with visible margins, and scroll
+their contents internally while keeping the close control outside the scroller.
+
 Task text and repeating rules are saved separately because the backend exposes
 separate writes. Rule changes apply to subsequent occurrences; existing current
 dates are retained. One-time dates are chosen when creating a task. Deleted task
 completions remain history and display “已删除的任务” because their original title
 is not stored in the occurrence response. A completion's real action date drives
 streaks and today's count; its scheduled date remains the history/calendar date.
+The header flame opens a monthly activity sheet using authenticated
+`GET /progress/activity?year=...&month=...`. It shows recorded local completion
+dates, the current streak start and longest streak, retaining history after task
+deletion or timezone changes. Closing or switching months ignores late responses;
+errors show retry instead of inferred activity. Header points open rewards.
 
 ## Start Web
 
@@ -157,7 +208,7 @@ npx playwright test
 
 Set `E2E_BROWSER_CHANNEL=msedge` to use installed Edge instead of downloading
 Chromium. Test results and screenshots are ignored. The suite covers real signup,
-wrong/correct password, three tabs, refresh, logout and protected links; it
+wrong/correct password, tab navigation, refresh, logout and protected links; it
 simulates only the `/users/me` expired-token response. The task workflow creates
 its own test account/data in that disposable API and covers plain/scored tasks,
 snapshots, daily/weekly/monthly rules, next occurrences, overdue work, editing,
@@ -171,7 +222,8 @@ The management suite uses real UI/API writes for goal and scoring CRUD, old/new
 scoring snapshots, reward confirmation, retained redemption history and ledger
 balance; only the insufficient-points response is simulated to verify recovery.
 The AI suite additionally requires the named `lifelikegame-frontend-review-api`
-Docker container and its `frontend_review` database. Its guarded Python fixture
+Docker container (or `E2E_AI_CONTAINER`, e.g. `lifelikegame-frontend-acceptance-api`)
+and its `frontend_review` database. Its guarded Python fixture
 seeds an actual saved draft for the browser's simulated vendor reply; authenticated
 revision/confirmation, goal/task creation and subsequent scoring are real API calls.
 It drops the first successful confirmation response and verifies same-ID recovery

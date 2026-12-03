@@ -1,5 +1,6 @@
+import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect, type Page } from '@playwright/test';
-import { addDays, weekday } from '../../src/features/tasks/dates';
+import { addDays, shiftMonth, weekday } from '../../src/features/tasks/dates';
 import type { CreatedTask, Progress, Task } from '../../src/api/tasks';
 
 test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires an isolated disposable backend');
@@ -23,7 +24,7 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
   const run = Date.now();
   const goal = await post('/goals', { title: `E2E 运动目标 ${run}` });
   const single = await post('/scoring_schemes', { title: `E2E 单档 ${run}`, levels_json: { '完成': 3 } });
-  const multi = await post('/scoring_schemes', { title: `E2E 多档 ${run}`, levels_json: { '轻量': 2, '认真': 7 } });
+  const multi = await post('/scoring_schemes', { title: `E2E 多档 ${run}`, levels_json: { '认真': 7, '轻量': 2, '未完成': 0, '少量': 1 } });
   // Seed only existing management features (their UI belongs to package 5).
   const overdue = await post('/workflows/tasks', { goal_id: null, task: { title: 'E2E 逾期待办' },
     schedule: { schedule_type: 'once', schedule_value_json: {}, start_date: yesterday } });
@@ -33,6 +34,7 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
   await page.getByLabel('邮箱', { exact: true }).fill(email);
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page);
   const ready = () => expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
   await ready();
   await expect(page.getByText(/逾期 ·/)).toBeVisible();
@@ -61,18 +63,42 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
   await expect(page.getByTestId(`task-instance-${overdue.task_instance.id}`)).toBeHidden();
   expect((await get('/progress')).completed_today).toBe(before.completed_today + 2);
   await create('E2E 单档任务', async () => {
-    await page.getByRole('button', { name: goal.title, exact: true }).click();
+    await page.getByRole('combobox', { name: '目标（选填）', exact: true }).selectOption(String(goal.id));
     await page.getByRole('button', { name: single.title, exact: true }).click();
   });
   await complete('E2E 单档任务');
   await expect(page.getByRole('heading', { name: '完成情况' })).toBeHidden();
   const scored = await create('E2E 多档任务', async () => {
-    await page.getByRole('button', { name: goal.title, exact: true }).click();
+    await page.getByRole('combobox', { name: '目标（选填）', exact: true }).selectOption(String(goal.id));
     await page.getByRole('button', { name: multi.title, exact: true }).click();
   });
   await post(`/scoring_schemes/${multi.id}`, { levels_json: { '已修改': 99 } });
-  await page.getByRole('button', { name: '刷新任务' }).click(); await ready();
+  await page.reload(); await ready();
   await page.getByRole('checkbox', { name: '完成 E2E 多档任务', exact: true }).click();
+  const scoreDialog = page.getByRole('dialog', { name: '完成情况', exact: true });
+  for (const size of [{ width: 1280, height: 720 }, { width: 790, height: 500 }, { width: 640, height: 360 }, { width: 390, height: 500 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => {
+      const box = await scoreDialog.boundingBox();
+      return !!box && box.y >= 0 && box.y + box.height <= size.height && box.x >= 0 && box.x + box.width <= size.width;
+    }).toBe(true);
+    await scoreDialog.getByRole('button', { name: '认真 · +7 分', exact: true }).scrollIntoViewIfNeeded();
+    await expect(scoreDialog.getByRole('button', { name: '认真 · +7 分', exact: true })).toBeInViewport();
+    await expect(scoreDialog.getByRole('button', { name: '关闭', exact: true })).toBeInViewport();
+  }
+  const zoom = await page.context().newCDPSession(page);
+  await zoom.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.25 });
+  await expect.poll(async () => {
+    const box = await scoreDialog.boundingBox();
+    const viewport = await page.evaluate(() => ({ x: window.visualViewport?.offsetLeft || 0, y: window.visualViewport?.offsetTop || 0,
+      width: window.visualViewport?.width || innerWidth, height: window.visualViewport?.height || innerHeight }));
+    return !!box && box.x >= viewport.x && box.y >= viewport.y && box.x + box.width <= viewport.x + viewport.width + 1 && box.y + box.height <= viewport.y + viewport.height + 1;
+  }).toBe(true);
+  await zoom.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 }); await zoom.detach();
+  await expect(scoreDialog.getByRole('button', { name: /· \+\d+ 分/ })).toHaveText(['未完成 · +0 分', '少量 · +1 分', '轻量 · +2 分', '认真 · +7 分']);
+  await page.waitForTimeout(350); // Capture the settled modal, including its bounded scroll area.
+  await page.screenshot({ path: testInfo.outputPath('scoring-phone.png'), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 720 });
   await expect(page.getByRole('button', { name: '认真 · +7 分', exact: true })).toBeVisible();
   await page.getByRole('button', { name: '认真 · +7 分', exact: true }).click();
   await expect(page.getByRole('heading', { name: '完成情况' })).toBeHidden();
@@ -83,9 +109,19 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
   await complete('E2E 每日散步');
   const future = await get(`/task_instances?date=${tomorrow}`);
   expect(future.filter((i: { task_id: number }) => i.task_id === daily.task.id)).toHaveLength(1);
+  const nextMonth = shiftMonth(`${today.slice(0, 7)}-01`, 1);
+  await post('/workflows/tasks', { goal_id: null, task: { title: 'E2E 跨月待办' },
+    schedule: { schedule_type: 'once', schedule_value_json: {}, start_date: nextMonth } });
   await pickHomeDate(page, tomorrow, today); await ready();
+  await expect(page.getByTestId(`agenda-day-${tomorrow}`)).toBeVisible();
+  await expect(page.getByTestId(`agenda-day-${nextMonth}`)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: '完成 E2E 多档任务', exact: true })).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: '完成 E2E 每日散步', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: '今天', exact: true }).click(); await ready();
+  await page.getByRole('tab', { name: '首页', exact: true }).click();
+  await expect(page.getByTestId('page-待办')).toBeHidden(); await ready();
+  await expect(page.getByTestId('home-today-date')).toContainText(String(Number(today.slice(8))) + '日');
+  await expect(page.getByRole('button', { name: '打开月历', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: '完成 E2E 跨月待办', exact: true })).toHaveCount(0);
   const failing = await create('E2E 失败保留');
   const progressBeforeFailure = await get('/progress');
   await page.route(`**/task_instances/${failing.task_instance!.id}/complete`, route => route.fulfill({ status: 422, json: { code: 'VALIDATION_ERROR' } }));
@@ -127,10 +163,27 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
   await page.getByRole('button', { name: '删除任务', exact: true }).click();
   await page.getByRole('button', { name: '确认删除', exact: true }).click(); await ready();
   await expect(page.getByTestId(`task-instance-${ordinary.task_instance!.id}`).getByText('已删除的任务')).toBeVisible();
-  await page.getByRole('button', { name: '打开月历' }).scrollIntoViewIfNeeded();
+  await page.getByTestId('task-list-actions').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('home-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: '打开月历' }).scrollIntoViewIfNeeded();
+  await page.getByRole('tab', { name: '待办', exact: true }).click();
+  await expect(page.getByRole('heading', { name: '待办', exact: true })).toBeVisible();
+  await ready();
+  await expect(page.getByTestId('page-待办').getByRole('button', { name: tomorrow, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: '回到今天', exact: true }).click(); await ready();
+  await expect(page.getByTestId('page-待办').getByRole('button', { name: today, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await ready();
+  await page.getByRole('button', { name: '展开或收起月历', exact: true }).click();
+  await expect(page.getByTestId('agenda-month')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: '选择日期', exact: true })).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('calendar-phone.png'), fullPage: true });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '待办', exact: true })).toBeVisible();
+  await ready();
+  await page.getByRole('tab', { name: '首页', exact: true }).click();
+  await expect(page.getByTestId('page-待办')).toBeHidden();
+  await ready();
+  await page.getByTestId('task-list-actions').scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath('home-phone.png'), fullPage: true });
   await page.getByRole('button', { name: '添加任务', exact: true }).click();
   await expect(page.getByRole('dialog', { name: '添加任务', exact: true })).toBeVisible();
@@ -144,8 +197,17 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
 });
 
 async function pickHomeDate(page: Page, date: string, current: string) {
-  await page.getByRole('button', { name: '打开月历' }).click();
+  await page.getByRole('tab', { name: '待办', exact: true }).click();
+  const calendar = page.getByTestId('page-待办');
+  await expect(calendar.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
+  await calendar.getByRole('button', { name: '展开或收起月历', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: '选择日期', exact: true })).toHaveCount(0);
   const distance = (Number(date.slice(0, 4)) - Number(current.slice(0, 4))) * 12 + Number(date.slice(5, 7)) - Number(current.slice(5, 7));
-  for (let step = 0; step < Math.abs(distance); step++) await page.getByRole('button', { name: distance > 0 ? '下个月' : '上个月', exact: true }).click();
-  await page.getByRole('dialog', { name: '选择日期', exact: true }).getByRole('button', { name: date, exact: true }).click();
+  for (let step = 0; step < Math.abs(distance); step++) {
+    await calendar.getByRole('button', { name: distance > 0 ? '下个月' : '上个月', exact: true }).click();
+    await expect(calendar.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
+  }
+  await calendar.getByRole('button', { name: date, exact: true }).click();
+  await expect(calendar.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
+  await expect(calendar.getByRole('button', { name: date, exact: true })).toHaveAttribute('aria-pressed', 'true');
 }

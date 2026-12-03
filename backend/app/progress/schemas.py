@@ -31,3 +31,14 @@ class ProgressResponse(BaseModel):
     defeated_bosses: int
     boss: BossState
     bosses: list[BossRosterEntry]
+
+
+class ActivityResponse(BaseModel):
+    timezone: str
+    today: date
+    year: int
+    month: int
+    active_dates: list[date]
+    current_streak: int
+    longest_streak: int
+    current_streak_started_on: date | None

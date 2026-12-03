@@ -1,3 +1,4 @@
+import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect } from '@playwright/test';
 
 test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires an isolated disposable backend');
@@ -13,7 +14,10 @@ test('real profile, timezone, device appearance and password revocation', async 
   await page.goto('/login');
   await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page);
   await page.getByRole('tab', { name: '我的', exact: true }).click();
+  await expect(page.getByTestId('profile-card')).toContainText('编辑资料');
+  await expect(page.getByRole('button', { name: '个人资料', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: '个人资料', exact: true }).click();
   let profile = page.getByRole('dialog', { name: '个人资料', exact: true });
   await profile.getByLabel('昵称（选填）', { exact: true }).fill('林间冒险者');
@@ -32,7 +36,8 @@ test('real profile, timezone, device appearance and password revocation', async 
   const progress = await request.get(`${api}/progress`, { headers: oldHeaders }); expect(progress.ok()).toBeTruthy();
   const day = await progress.json(); expect(day.timezone).toBe('America/Los_Angeles');
   await page.getByRole('tab', { name: '首页', exact: true }).click();
-  await expect(page.getByRole('button', { name: day.today, exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
+  await expect(page.getByTestId('home-today-date')).toContainText(String(Number(day.today.slice(8))) + '日');
   await page.getByRole('tab', { name: '我的', exact: true }).click();
   await page.getByRole('button', { name: '个人资料', exact: true }).click();
   profile = page.getByRole('dialog', { name: '个人资料', exact: true });
@@ -84,7 +89,16 @@ test('real profile, timezone, device appearance and password revocation', async 
   await appearance.getByRole('button', { name: '绿色', exact: true }).click();
   await appearance.getByRole('button', { name: '关闭', exact: true }).click();
   await page.screenshot({ path: testInfo.outputPath('account-desktop.png'), fullPage: true });
+  const centeredLogout = async () => {
+    const area = await page.getByTestId('page-我的').boundingBox();
+    const logout = await page.getByRole('button', { name: '退出登录', exact: true }).boundingBox();
+    expect(area).not.toBeNull(); expect(logout).not.toBeNull();
+    expect(Math.abs(logout!.x + logout!.width / 2 - area!.x - area!.width / 2)).toBeLessThan(2);
+    await expect(page.getByText('退出登录', { exact: true })).toHaveCSS('color', 'rgb(180, 67, 67)');
+  };
+  await centeredLogout();
   await page.setViewportSize({ width: 390, height: 844 });
+  await centeredLogout();
   await page.screenshot({ path: testInfo.outputPath('account-phone.png'), fullPage: true });
   await page.getByRole('button', { name: '外观设置', exact: true }).click();
   appearance = page.getByRole('dialog', { name: '外观设置', exact: true });

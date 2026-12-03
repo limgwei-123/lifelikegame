@@ -1,3 +1,4 @@
+import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect } from '@playwright/test';
 
 test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires an isolated disposable backend');
@@ -14,13 +15,26 @@ test('real management: goal and scoring CRUD, immutable scores, reward redemptio
   await page.goto('/login');
   await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page);
   await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
   const visit = async (name: string, add?: string) => {
     await page.getByRole('tab', { name: '我的', exact: true }).click();
-    // The My tab retains its nested route when switching tabs.
-    if (await page.getByRole('button', { name: '返回我的', exact: true }).isVisible()) await page.getByRole('button', { name: '返回我的', exact: true }).click();
+    await expect(page.getByTestId('profile-card')).toBeVisible();
+    await expect(page.getByRole('button', { name: '返回我的', exact: true })).toHaveCount(0);
     await page.getByRole('button', { name, exact: true }).click();
-    if (add) await expect(page.getByRole('button', { name: add, exact: true })).toBeEnabled();
+    if (add) {
+      const action = page.getByTestId('management-heading').getByRole('button', { name: add, exact: true });
+      await expect(action).toBeEnabled();
+      const original = page.viewportSize()!;
+      for (const width of [320, 390, 1280]) {
+        await page.setViewportSize({ width, height: 844 });
+        const box = await action.boundingBox(), heading = await page.getByTestId('management-heading').boundingBox();
+        expect(box).not.toBeNull(); expect(heading).not.toBeNull();
+        expect(box!.width).toBeLessThan(110); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        expect(Math.abs(box!.y + box!.height / 2 - heading!.y - heading!.height / 2)).toBeLessThan(2);
+      }
+      await page.setViewportSize(original);
+    }
     else await expect(page.getByRole('button', { name: '刷新管理列表' })).toBeEnabled();
   };
   const dialog = (name: string) => page.getByRole('dialog', { name, exact: true });
@@ -56,7 +70,7 @@ test('real management: goal and scoring CRUD, immutable scores, reward redemptio
     await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
     await page.getByRole('button', { name: '添加任务', exact: true }).click();
     await dialog('添加任务').getByLabel('任务名称', { exact: true }).fill(title);
-    await dialog('添加任务').getByRole('button', { name: '运动', exact: true }).click();
+    await dialog('添加任务').getByRole('combobox', { name: '目标（选填）', exact: true }).selectOption({ label: '运动' });
     await dialog('添加任务').getByRole('button', { name: '运动评分', exact: true }).click();
     await dialog('添加任务').getByRole('button', { name: '添加任务', exact: true }).click();
     await expect(dialog('添加任务')).toBeHidden();
@@ -120,6 +134,6 @@ test('real management: goal and scoring CRUD, immutable scores, reward redemptio
   await page.screenshot({ path: testInfo.outputPath('points-phone-dark.png'), fullPage: true });
   await visit('目标', '添加目标'); await remove('运动', '目标');
   expect(await get('/goals')).toHaveLength(0); expect((await get('/users/me')).current_value).toBe(11);
-  await expect(page.getByRole('tab')).toHaveCount(3);
+  await expect(page.getByRole('tab')).toHaveCount(4);
   expect(errors).toEqual([]);
 });

@@ -11,20 +11,25 @@ import { useTheme } from '../../theme/ThemeProvider';
 import { useHome } from '../home/HomeProvider';
 import { ManagementEditor } from './ManagementEditor';
 import { redemptionTitle } from './model';
+import { GuideTarget } from '../onboarding/GuideTarget';
+import { useGuide } from '../onboarding/GuideProvider';
+import { sortedScoringLevels } from '../tasks/scoring';
 
 const titles = { goals: '目标', scoring: '评分方案', rewards: '奖励', points: '积分记录' };
 export function ManagementScreen({ kind }: { kind: ManagementKind }) {
   const { colors } = useTheme();
+  const guide = useGuide();
   const { user } = useSession();
   const { data, management, busy, loading, error, notice, controller } = useHome();
   const [editor, setEditor] = useState<EditableItem | null>(null), [deleting, setDeleting] = useState<EditableItem | null>(null);
+  const [returnHomeAfterReward, setReturnHomeAfterReward] = useState(false);
   const [redeeming, setRedeeming] = useState<Reward | null>(null);
   const [history, setHistory] = useState(false);
   useEffect(() => { if (loading) setRedeeming(null); }, [loading]);
   useFocusEffect(useCallback(() => { controller.clearMessages(); void controller.refreshManagement(); }, [controller]));
   const locked = busy || loading;
   const ready = !!data && (kind === 'goals' || kind === 'scoring' || !!management);
-  const open = (item: EditableItem) => { controller.clearMessages(); setEditor(item); };
+  const open = (item: EditableItem, returnHome = false) => { controller.clearMessages(); setReturnHomeAfterReward(returnHome); setEditor(item); };
   const remove = async () => {
     if (!deleting?.value || locked) return;
     const ok = deleting.kind === 'goals' ? await controller.deleteGoal(deleting.value.id)
@@ -42,11 +47,17 @@ export function ManagementScreen({ kind }: { kind: ManagementKind }) {
   const empty = (icon: IconName, text: string) => <Card style={{ alignItems: 'center', gap: 15, paddingVertical: 36 }}>
     <Icon name={icon} size={30} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 14 }}>{text}</Text>
   </Card>;
-  return <Page title={titles[kind]} footer={kind !== 'points' ? <Button title={`添加${titles[kind]}`} icon="plus" disabled={locked || !ready} onPress={() => open({ kind })} /> : undefined}>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+  const add = <Button title="添加" accessibilityLabel={`添加${titles[kind]}`} compact icon="plus" disabled={locked || !ready} onPress={() => {
+    const fromTutorial = kind === 'rewards' && guide.open;
+    if (guide.open) void guide.controller.close();
+    if (kind !== 'points') open({ kind }, fromTutorial);
+  }} />;
+  return <Page title={titles[kind]}>
+    <View testID="management-heading" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="返回我的" onPress={() => router.dismissTo('/me')} style={{ paddingVertical: 12, paddingRight: 10 }}><Icon name="arrow-left" size={21} /></Pressable>
       <Text accessibilityRole="header" style={{ flex: 1, color: colors.text, fontSize: 25, fontWeight: '800' }}>{titles[kind]}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="刷新管理列表" disabled={locked} onPress={() => { void controller.refreshManagement(); }} style={{ padding: 12 }}><Icon name="refresh-cw" color={colors.muted} size={18} /></Pressable>
+      {kind !== 'points' && (kind === 'rewards' ? <GuideTarget id="reward-add">{add}</GuideTarget> : add)}
     </View>
     {(kind === 'rewards' || kind === 'points') && <Card style={{ gap: 9 }}>
       <Text style={{ color: colors.muted, fontSize: 12 }}>可用积分</Text>
@@ -66,7 +77,7 @@ export function ManagementScreen({ kind }: { kind: ManagementKind }) {
         </Card>))}
         {kind === 'scoring' && (!data!.schemes.length ? empty('layers', '还没有自定义评分方案') : data!.schemes.map(scheme => <Card key={scheme.id} style={{ gap: 15 }}>
           {heading(scheme.title, { kind: 'scoring', value: scheme })}
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{Object.entries(scheme.levels_json || {}).map(([name, value]) =>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>{sortedScoringLevels(scheme.levels_json).map(([name, value]) =>
             <View key={name} style={{ paddingHorizontal: 11, paddingVertical: 8, backgroundColor: colors.accentSoft, borderRadius: 10 }}>
               <Text style={{ color: colors.accent, fontSize: 12 }}>{name} · {value >= 0 ? '+' : ''}{value} 分</Text>
             </View>)}</View>
@@ -94,7 +105,8 @@ export function ManagementScreen({ kind }: { kind: ManagementKind }) {
           </Card>;
         }))}
       </View>}
-    {editor && data && <ManagementEditor item={editor} onClose={() => setEditor(null)} />}
+    {editor && data && <ManagementEditor item={editor} onClose={() => { setEditor(null); setReturnHomeAfterReward(false); }}
+      onSaved={returnHomeAfterReward ? () => router.navigate('/') : undefined} />}
     {deleting?.value && <Sheet title={`删除${titles[deleting.kind]}`} busy={busy} onClose={() => setDeleting(null)}>
       <Text style={{ color: colors.text, lineHeight: 25 }}>确定删除「{deleting.value.title}」？</Text>
       <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 21 }}>{deleting.kind === 'goals' ? '该目标的任务会从清单中移除；积分与已完成记录保留。' : deleting.kind === 'scoring' ? '删除后不能用于新任务；已有任务保留原评分。' : '已有兑换与积分记录会保留。'}</Text>

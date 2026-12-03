@@ -26,17 +26,17 @@ export function Brand({ large = false }: { large?: boolean }) {
   </View>;
 }
 
-export function Button({ title, onPress, busy = false, secondary = false, icon, disabled = false, testID }:
-  { title: string; onPress: () => void; busy?: boolean; secondary?: boolean; icon?: IconName; disabled?: boolean; testID?: string }) {
+export function Button({ title, onPress, busy = false, secondary = false, icon, disabled = false, testID, compact = false, accessibilityLabel }:
+  { title: string; onPress: () => void; busy?: boolean; secondary?: boolean; icon?: IconName; disabled?: boolean; testID?: string; compact?: boolean; accessibilityLabel?: string }) {
   const { colors } = useTheme();
   const unavailable = disabled || busy;
-  return <Pressable accessibilityRole="button" accessibilityLabel={title}
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel || title}
     accessibilityState={{ disabled: unavailable, busy }} disabled={unavailable} onPress={onPress} testID={testID}
-    style={({ pressed }) => [styles.button, { backgroundColor: secondary ? colors.mutedSurface : colors.accent,
+    style={({ pressed }) => [styles.button, compact && { minHeight: 44, paddingHorizontal: 13, borderRadius: 12, gap: 5 }, { backgroundColor: secondary ? colors.mutedSurface : colors.accent,
       opacity: unavailable ? 0.65 : pressed ? 0.8 : 1 }]}>
     {busy ? <ActivityIndicator color={secondary ? colors.text : colors.accentText} />
-      : icon ? <Icon name={icon} color={secondary ? colors.text : colors.accentText} size={18} /> : null}
-    <Text style={[styles.buttonText, { color: secondary ? colors.text : colors.accentText }]}>{title}</Text>
+      : icon ? <Icon name={icon} color={secondary ? colors.text : colors.accentText} size={compact ? 16 : 18} /> : null}
+    <Text style={[styles.buttonText, compact && { fontSize: 13 }, { color: secondary ? colors.text : colors.accentText }]}>{title}</Text>
   </Pressable>;
 }
 

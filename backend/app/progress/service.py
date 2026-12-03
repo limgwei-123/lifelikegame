@@ -4,7 +4,7 @@ from app.shared import dates
 from app.errors.exception import NotFoundError
 from app.progress.models import TaskCompletion
 from app.progress.repository import ProgressRepository
-from app.progress.schemas import BossRosterEntry, BossState, ProgressResponse
+from app.progress.schemas import ActivityResponse, BossRosterEntry, BossState, ProgressResponse
 from app.users.repository import UserRepository
 
 
@@ -103,4 +103,21 @@ class ProgressService:
             timezone=zone_name, today=today, total_completed=total, completed_today=completed_today,
             total_damage=damage, current_streak=current, longest_streak=longest,
             defeated_bosses=defeated, boss=boss, bosses=roster,
+        )
+
+    def get_activity(self, user_id, year: int, month: int):
+        user = self.users.get_by_id(user_id)
+        if user is None:
+            raise NotFoundError('User not found')
+        zone_name, zone = self._zone(user)
+        today = self.current_time().astimezone(zone).date()
+        # Historical local dates are immutable, including after timezone/task changes.
+        active = {row.completed_local_date for row in self.repository.daily_counts(user_id)}
+        current, longest = streaks(active, today)
+        end = today if today in active else today - timedelta(days=1)
+        return ActivityResponse(
+            timezone=zone_name, today=today, year=year, month=month,
+            active_dates=sorted(day for day in active if day.year == year and day.month == month),
+            current_streak=current, longest_streak=longest,
+            current_streak_started_on=end - timedelta(days=current - 1) if current else None,
         )

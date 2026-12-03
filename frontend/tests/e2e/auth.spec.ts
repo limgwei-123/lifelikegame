@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { skipFirstTutorial } from './tutorial-helper';
 
 // Opt in explicitly: signup creates a user and must target a disposable API.
 test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires an isolated disposable backend');
@@ -23,6 +24,7 @@ test('real registration, login, navigation, restore, expiry and logout', async (
   await expect(page.getByText('邮箱或密码不正确。')).toBeVisible();
   await page.getByLabel('密码', { exact: true }).filter({ visible: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page);
   await expect(page.getByRole('tab', { name: '首页' })).toBeVisible();
   await page.getByRole('tab', { name: '冒险', exact: true }).click();
   await expect(page.getByRole('heading', { name: '我的冒险' })).toBeVisible();

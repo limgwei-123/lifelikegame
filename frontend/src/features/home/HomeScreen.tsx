@@ -1,36 +1,49 @@
-import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { router, useFocusEffect, useIsFocused } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import type { Task, TaskInstance, TaskSchedule } from '../../api/tasks';
 import { Page } from '../../components/Page';
 import { Sheet } from '../../components/Sheet';
 import { Button, Card, Icon, Message } from '../../components/ui';
 import { useTheme } from '../../theme/ThemeProvider';
-import { Calendar } from '../tasks/Calendar';
+import { AgendaHeader } from './AgendaHeader';
+import { agendaGroups } from './agenda';
 import { TaskForm } from '../tasks/TaskForm';
 import { TaskCard } from '../tasks/TaskCard';
-import { addDays, weekday, weekNames } from '../tasks/dates';
+import { addDays, dateLabel, weekNames, weekday } from '../tasks/dates';
 import { completionLevels, visibleInstances } from '../tasks/model';
 import { useHome } from './HomeProvider';
 import { BossCard } from '../adventure/BossCard';
+import { useGuide } from '../onboarding/GuideProvider';
+import { GuideTarget } from '../onboarding/GuideTarget';
+import { ManagementEditor } from '../management/ManagementEditor';
+import { GoalStrip } from './GoalStrip';
+import { goalRows } from './goals';
 
-type Editor = { task?: Task; schedule?: TaskSchedule; scheduleOnly?: boolean };
-export function HomeScreen() {
+type Editor = { task?: Task; schedule?: TaskSchedule; scheduleOnly?: boolean; initialGoalId?: number | null };
+export function HomeScreen({ upcomingView = false }: { upcomingView?: boolean }) {
+  const focused = useIsFocused();
   const { colors } = useTheme();
+  const guide = useGuide();
   const { data, feedback, selectedDate, loading, busy, error, notice, controller } = useHome();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [menu, setMenu] = useState<Task | null>(null);
   const [deleting, setDeleting] = useState<Task | null>(null);
   const [scoring, setScoring] = useState<TaskInstance | null>(null);
-  const [calendar, setCalendar] = useState(false);
   const [paused, setPaused] = useState(false);
-  useFocusEffect(useCallback(() => { void controller.refresh(true); }, [controller]));
+  const [selectedGoal, setSelectedGoal] = useState<number | null>(null), [goalEditor, setGoalEditor] = useState(false);
+  useEffect(() => { if (selectedGoal !== null && data && !data.goals.some(g => g.id === selectedGoal)) setSelectedGoal(null); }, [data?.goals, selectedGoal]);
+  useFocusEffect(useCallback(() => { void (upcomingView ? controller.showUpcoming() : controller.showToday()); }, [controller, upcomingView]));
   const locked = busy || loading;
   const select = (date: string) => { if (!busy) void controller.selectDate(date); };
-  const selected = selectedDate || data?.progress.today;
-  const dateReady = data?.date === selected;
+  const selected = upcomingView ? selectedDate || data?.progress.today : data?.progress.today;
+  const dateReady = data?.date === selected && (!upcomingView || data?.agenda?.start === selected);
   const rows = data && selected && dateReady ? visibleInstances(selected, data.progress.today, data.day, data.pending, data.tasks) : [];
-  const todo = rows.filter(i => i.status === 'todo'), done = rows.filter(i => i.status === 'done');
+  const groups = upcomingView && data?.agenda && data.agenda.start === selected && dateReady ? agendaGroups(data.agenda.rows, data.tasks, selected!) : [];
+  const filtered = upcomingView ? groups.flatMap(g => g.items) : data ? goalRows(rows, data.tasks, selectedGoal) : rows;
+  const todo = filtered.filter(i => i.status === 'todo'), done = filtered.filter(i => i.status === 'done');
+  const pausedTasks = data?.tasks.filter(t => !t.is_active && (selectedGoal === null || t.goal_id === selectedGoal)) || [];
+  const openTask = () => { if (locked || !data) return false; setEditor({ initialGoalId: guide.open ? null : selectedGoal }); if (guide.open && guide.step === 0) void guide.controller.next(); return true; };
   const scoringTask = data?.tasks.find(t => t.id === scoring?.task_id);
   const complete = (task: Task, item: TaskInstance) => {
     const levels = completionLevels(task, item);
@@ -55,37 +68,19 @@ export function HomeScreen() {
       goalTitle={data!.goals.find(g => g.id === task.goal_id)?.title} today={data!.progress.today} locked={locked}
       onComplete={() => complete(task, item)} onMenu={() => setMenu(task)} />;
   };
-  return <Page title="首页" footer={<Button title="添加任务" icon="plus" disabled={locked || !data} onPress={() => setEditor({})} />}>
-    {selected && data && <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="打开月历" disabled={busy} onPress={() => setCalendar(true)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }}>
-          <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 23, fontWeight: '800' }}>{Number(selected.slice(0, 4))}年 {Number(selected.slice(5, 7))}月</Text>
-          <Icon name="chevron-down" size={18} color={colors.muted} />
-        </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="今天" disabled={busy} onPress={() => select(data.progress.today)}
-          style={{ paddingVertical: 10, paddingHorizontal: 14, borderRadius: 11, backgroundColor: colors.accentSoft }}>
-          <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '700' }}>今天</Text>
-        </Pressable>
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="上一周" disabled={busy} onPress={() => select(addDays(selected, -7))} style={{ paddingVertical: 16, paddingRight: 5 }}><Icon name="chevron-left" size={16} color={colors.muted} /></Pressable>
-        {weekNames.map((name, index) => {
-          const day = addDays(selected, index - weekday(selected)), active = day === selected;
-          const marked = data.month.some(i => i.date_instance === day && (i.status === 'done' || data.tasks.some(t => t.id === i.task_id && t.is_active)));
-          return <Pressable key={day} accessibilityRole="button" accessibilityLabel={day} aria-pressed={active} accessibilityState={{ selected: active }} disabled={busy}
-            onPress={() => select(day)} style={{ flex: 1, alignItems: 'center', paddingVertical: 12, gap: 10, borderRadius: 15, backgroundColor: active ? colors.accent : 'transparent' }}>
-            <Text style={{ fontSize: 11, color: active ? colors.accentText : colors.muted }}>{name}</Text>
-            <Text style={{ fontSize: 18, fontWeight: '700', color: active ? colors.accentText : day === data.progress.today ? colors.accent : colors.text }}>{Number(day.slice(8))}</Text>
-            <View style={{ width: 4, height: 4, borderRadius: 4, backgroundColor: marked ? active ? colors.accentText : colors.accent : 'transparent' }} />
-          </Pressable>;
-        })}
-        <Pressable accessibilityRole="button" accessibilityLabel="下一周" disabled={busy} onPress={() => select(addDays(selected, 7))} style={{ paddingVertical: 16, paddingLeft: 5 }}><Icon name="chevron-right" size={16} color={colors.muted} /></Pressable>
+  if (!focused) return null;
+  return <Page title={upcomingView ? '待办' : '首页'}>
+    {upcomingView && data && selected && <AgendaHeader value={selected} today={data.progress.today} disabled={locked}
+      marked={dateReady ? data.month.filter(i => i.status === 'todo' && data.tasks.some(t => t.id === i.task_id && t.is_active)).map(i => i.date_instance) : []} onSelect={select} />}
+    {!upcomingView && selected && data && <>
+      <View style={{ gap: 6 }}>
+        <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 25, fontWeight: '800' }}>今天</Text>
+        <Text testID="home-today-date" style={{ color: colors.muted, fontSize: 13 }}>{selected.slice(0, 4)}年 {dateLabel(selected)} · 星期{weekNames[weekday(selected)]}</Text>
       </View>
       <Card style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 20 }}>
         <View style={{ gap: 9 }}>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>{selected === data.progress.today ? '今日已完成' : '当天任务已完成'}</Text>
-          <Text testID="completion-count" style={{ color: colors.text, fontSize: 26, fontWeight: '800' }}>{selected === data.progress.today ? data.progress.completed_today : dateReady ? done.length : '—'}<Text style={{ fontSize: 12, fontWeight: '400', color: colors.muted }}> 件</Text></Text>
+          <Text style={{ color: colors.muted, fontSize: 12 }}>{selectedGoal !== null ? '目标已完成' : selected === data.progress.today ? '今日已完成' : '当天任务已完成'}</Text>
+          <Text testID="completion-count" style={{ color: colors.text, fontSize: 26, fontWeight: '800' }}>{selectedGoal === null && selected === data.progress.today ? data.progress.completed_today : dateReady ? done.length : '—'}<Text style={{ fontSize: 12, fontWeight: '400', color: colors.muted }}> 件</Text></Text>
         </View>
         <View style={{ width: 1, backgroundColor: colors.border }} />
         <View style={{ gap: 9, minWidth: 85 }}>
@@ -94,36 +89,51 @@ export function HomeScreen() {
         </View>
       </Card>
     </>}
-    {data && <BossCard progress={data.progress} feedback={feedback} compact onPress={() => router.navigate('/adventure')} />}
-    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
-      <Text style={{ fontSize: 18, color: colors.text, fontWeight: '800' }}>任务清单</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel="刷新任务" disabled={locked} onPress={() => { void controller.refresh(true); }} style={{ padding: 12 }}><Icon name="refresh-cw" size={17} color={colors.muted} /></Pressable>
+    {!upcomingView && data && <GuideTarget id="home-boss"><BossCard progress={data.progress} feedback={feedback} compact onPress={() => { if (guide.open && guide.step === 3) void guide.controller.next(); router.navigate('/adventure'); }} /></GuideTarget>}
+    {!upcomingView && data && <GuideTarget id="home-goals"><GoalStrip rows={rows} value={selectedGoal} onChange={setSelectedGoal} onCreate={() => { if (guide.open) void guide.controller.close(); setGoalEditor(true); }} disabled={locked} ready={dateReady && !loading} /></GuideTarget>}
+    <View testID="task-list-actions" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+      <Text style={{ flex: 1, fontSize: 18, color: colors.text, fontWeight: '800' }}>任务清单</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <GuideTarget id="home-add-task" activate={openTask}>
+          <Button title="添加" accessibilityLabel="添加任务" compact icon="plus" disabled={locked || !data} onPress={openTask} />
+        </GuideTarget>
+      </View>
     </View>
     <Message text={error} /><Message text={notice} success />
     {loading ? <View style={{ paddingVertical: 35 }}><ActivityIndicator color={colors.accent} accessibilityLabel="加载任务" /></View>
       : <View style={{ gap: 12 }}>
-        {todo.map(taskRow)}
-        {!rows.length && data && dateReady && <Card style={{ paddingVertical: 35, alignItems: 'center', gap: 15 }}>
-          <Icon name="check-square" size={30} color={colors.muted} /><Text style={{ color: colors.muted, fontSize: 14 }}>这一天没有任务</Text>
+        {upcomingView ? groups.map(group => <View key={group.date} testID={`agenda-day-${group.date}`} style={{ gap: 12, marginBottom: 16 }}>
+          <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 15, fontWeight: '700' }}>{group.date.slice(0, 4)}年 {dateLabel(group.date)} · 星期{weekNames[weekday(group.date)]}{group.date === data?.progress.today ? ' · 今天' : group.date === addDays(data!.progress.today, 1) ? ' · 明天' : ''}</Text>
+          {group.items.map(taskRow)}
+        </View>) : todo.map(taskRow)}
+        {!filtered.length && data && dateReady && <Card style={{ paddingVertical: 35, alignItems: 'center', gap: 15 }}>
+          <Icon name="check-square" size={30} color={colors.muted} />
+          {!data.tasks.length && data.progress.total_completed === 0 && selected === data.progress.today ? <>
+            <Text style={{ color: colors.text, fontSize: 17, fontWeight: '700' }}>从第一件事开始</Text>
+            <Button title="添加第一个任务" icon="plus" disabled={locked} onPress={() => { controller.clearMessages(); setEditor({}); }} />
+          </> : <Text style={{ color: colors.muted, fontSize: 14 }}>{upcomingView ? '这段时间没有待办' : selectedGoal === null ? '今天没有任务' : '这个目标在当前清单没有任务'}</Text>}
         </Card>}
         {!!done.length && <View style={{ gap: 12, marginTop: todo.length ? 10 : 0 }}>
           <Text style={{ color: colors.muted, fontSize: 12 }}>已完成 · {done.length}</Text>{done.map(taskRow)}
         </View>}
       </View>}
     {!loading && (!data || !dateReady) && <Button title="重试" secondary onPress={() => { void controller.refresh(true); }} />}
-    {!!data?.tasks.some(t => !t.is_active) && <View style={{ gap: 10 }}>
+    {upcomingView && data?.agenda && dateReady && !loading && <View style={{ gap: 10 }}>
+      <Text style={{ color: colors.muted, fontSize: 11, textAlign: 'center' }}>已显示至 {data.agenda.end}</Text>
+      <Button title="加载更多" secondary disabled={locked} onPress={() => { void controller.loadMoreUpcoming(); }} />
+    </View>}
+    {!upcomingView && !!pausedTasks.length && <View style={{ gap: 10 }}>
       <Pressable accessibilityRole="button" accessibilityLabel="已暂停的任务" onPress={() => setPaused(!paused)} style={{ paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <Icon name={paused ? 'chevron-down' : 'chevron-right'} size={15} color={colors.muted} />
-        <Text style={{ color: colors.muted, fontSize: 12 }}>已暂停 · {data.tasks.filter(t => !t.is_active).length}</Text>
+        <Text style={{ color: colors.muted, fontSize: 12 }}>已暂停 · {pausedTasks.length}</Text>
       </Pressable>
-      {paused && data.tasks.filter(t => !t.is_active).map(task => <Pressable key={task.id} accessibilityRole="button" accessibilityLabel={`管理 ${task.title}`} onPress={() => setMenu(task)}
+      {paused && pausedTasks.map(task => <Pressable key={task.id} accessibilityRole="button" accessibilityLabel={`管理 ${task.title}`} onPress={() => setMenu(task)}
         style={{ backgroundColor: colors.mutedSurface, borderRadius: 14, padding: 17, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Text style={{ color: colors.muted, fontSize: 14 }}>{task.title}</Text><Icon name="more-horizontal" color={colors.muted} />
       </Pressable>)}
     </View>}
     {editor && data && <TaskForm {...editor} onClose={() => setEditor(null)} />}
-    {calendar && selected && data && <Calendar value={selected} today={data.progress.today} marked={data.month.map(i => i.date_instance)} onMonthChange={select}
-      onClose={() => setCalendar(false)} onSelect={day => { select(day); setCalendar(false); }} />}
+    {goalEditor && data && <ManagementEditor item={{ kind: 'goals' }} onClose={() => setGoalEditor(false)} />}
     {menu && data && <Sheet title={menu.title} onClose={() => setMenu(null)} busy={busy}>
       {action('编辑任务', 'edit-3', () => { setEditor({ task: menu }); setMenu(null); })}
       {data.schedules.filter(s => s.task_id === menu.id && s.schedule_type !== 'once').map((schedule, index) => <View key={schedule.id}>

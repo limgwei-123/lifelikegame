@@ -52,6 +52,22 @@ test('server today is authoritative and generation runs once per player day, nev
   assert.ok(paths.includes('/task_instances/month?year=2026&month=12'));
 });
 
+test('upcoming loads later months, supports extending the range and keeps Home on server today', async () => {
+  const { home, paths } = await fixture();
+  await home.showUpcoming();
+  await home.selectDate('2026-12-30');
+  assert.equal(home.getSnapshot().data?.agenda?.start, '2026-12-30');
+  assert.ok(paths.includes('/task_instances/month?year=2027&month=1'));
+  await home.loadMoreUpcoming();
+  assert.ok(paths.includes('/task_instances/month?year=2027&month=2'));
+  await home.showToday();
+  assert.equal(home.getSnapshot().data?.date, progress.today);
+  assert.equal(home.getSnapshot().data?.agenda, undefined);
+  await home.showUpcoming();
+  assert.equal(home.getSnapshot().data?.date, '2026-12-30');
+  assert.equal(paths.filter(p => p === '/tasks_instances/generate').length, 1);
+});
+
 test('a late date read does not publish data for the previous selection', async () => {
   const blocked = deferred<Response>(), entered = deferred<void>();
   const { home } = await fixture(async path => {
@@ -71,7 +87,7 @@ test('completion is single-flight and reconciles server progress, balance and ne
   const { home, session, paths } = await fixture(async path => {
     if (path.endsWith('/complete')) { entered.resolve(); return reply.promise; }
   });
-  await home.refresh();
+  await home.showUpcoming();
   const first = home.complete(instance); await entered.promise;
   assert.equal(await home.complete(instance), false);
   // Prevent a successful response from being overwritten by fixture's stale reads.
@@ -84,8 +100,20 @@ test('completion is single-flight and reconciles server progress, balance and ne
   assert.equal(session.getSnapshot().user?.current_value, 7);
   assert.equal(home.getSnapshot().lastCompletion?.next_task_instance?.id, 2);
   assert.equal(home.getSnapshot().lastCompletion?.point_ledger?.delta, 7);
+  assert.equal(home.getSnapshot().data?.agenda?.rows.find(i => i.id === 1)?.status, 'done');
+  assert.equal(home.getSnapshot().data?.agenda?.rows.find(i => i.id === 2)?.date_instance, '2026-11-28');
   assert.equal(await home.complete(instance), false);
   assert.equal(paths.filter(p => p.endsWith('/complete')).length, 1);
+});
+
+test('a failed later-month read never presents old agenda rows as the new date', async () => {
+  const { home } = await fixture(async path => path === '/task_instances/month?year=2027&month=1' ? json({}, 500) : undefined);
+  await home.showUpcoming();
+  await home.selectDate('2026-12-30');
+  assert.equal(home.getSnapshot().selectedDate, '2026-12-30');
+  assert.equal(home.getSnapshot().data?.agenda?.start, progress.today);
+  assert.ok(home.getSnapshot().error);
+  assert.equal(home.getSnapshot().loading, false);
 });
 
 test('failed completion does not award progress or mark a task complete', async () => {

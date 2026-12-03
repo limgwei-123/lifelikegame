@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addDays, monthGrid, shiftMonth, weekday, validDate } from '../src/features/tasks/dates.ts';
-import { buildTaskPayload, completionLevels, visibleInstances } from '../src/features/tasks/model.ts';
+import { buildTaskPayload, completionLevels, visibleInstances, selectTaskGoal } from '../src/features/tasks/model.ts';
 import type { Task, TaskInstance } from '../src/api/tasks.ts';
 
 const todo: Task = { id: 1, goal_id: null, title: '买牛奶', description: null, is_active: true,
@@ -36,6 +36,14 @@ test('standalone payload never forwards a stale goal scoring selection', () => {
     kind: 'daily', start: '2026-11-26', end: '', days: [], monthDay: 26 }));
 });
 
+test('reselecting the same goal preserves custom scoring; a changed or cleared goal resets it', () => {
+  const form = { title: '运动', description: '', goalId: 1, schemeId: 7, kind: 'once' as const,
+    start: '2026-12-02', end: '', days: [], monthDay: 2 };
+  assert.equal(selectTaskGoal(form, 1).schemeId, 7);
+  assert.deepEqual(selectTaskGoal(form, 2), { ...form, goalId: 2, schemeId: null });
+  assert.deepEqual(selectTaskGoal(form, null), { ...form, goalId: null, schemeId: null });
+});
+
 test('weekly and monthly form validation matches the API contract', () => {
   const form = { title: '运动', description: '', goalId: 1, schemeId: 7, kind: 'weekly' as const,
     start: '2026-11-26', end: '2026-12-31', days: [6, 0, 0], monthDay: 31 };
@@ -52,6 +60,15 @@ test('scoring uses occurrence snapshot and no-goal tasks have no scoring fallbac
   const scored = { ...todo, goal_id: 2, scoring_scheme_json: { '新方案': 100 } };
   assert.deepEqual(completionLevels(scored, item), [['完成', 3], ['认真完成', 7]]);
   assert.deepEqual(completionLevels(scored, { ...item, scoring_snapshot_json: null }), []);
+});
+
+test('scoring choices sort numerically, keep equal-score order and leave the stored snapshot intact', () => {
+  const snapshot = { perfect: 10, none: 0, normal: 2, minimal: 1, alsoNormal: 2 };
+  const before = Object.entries(snapshot);
+  const item = { ...occurrence(8, '2026-12-03'), scoring_snapshot_json: snapshot };
+  assert.deepEqual(completionLevels({ ...todo, goal_id: 2 }, item),
+    [['none', 0], ['minimal', 1], ['normal', 2], ['alsoNormal', 2], ['perfect', 10]]);
+  assert.deepEqual(Object.entries(snapshot), before);
 });
 
 test('today merges unique pending work with dated history; other dates do not carry overdue work', () => {

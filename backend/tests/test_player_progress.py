@@ -76,6 +76,40 @@ def test_players_start_from_zero_and_cannot_select_another_players_progress(clie
     assert client.post('/progress', headers=owner['headers'], json={'total_damage': 1000}).status_code == 405
 
 
+def test_activity_calendar_uses_actual_local_days_and_preserves_deleted_task_history(client, db, ownership_case, monkeypatch):
+    owner, other = ownership_case['owner'], ownership_case['other']
+    clock(monkeypatch, '2026-11-30T16:01:00+00:00')
+    first = instance(db, owner, goal=False)
+    complete(client, owner, first, goal=False)
+    complete(client, owner, instance(db, owner, goal=False), goal=False)
+    clock(monkeypatch, '2026-12-01T16:01:00+00:00')
+    complete(client, owner, instance(db, owner))
+    clock(monkeypatch, '2026-12-03T01:00:00+00:00')
+    assert client.post(f"/tasks/{first['task_id']}/delete", headers=owner['headers']).status_code == 204
+    response = client.get('/progress/activity?year=2026&month=12', headers=owner['headers'])
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['active_dates'] == ['2026-12-01', '2026-12-02']
+    assert data['current_streak'] == data['longest_streak'] == 2
+    assert data['current_streak_started_on'] == '2026-12-01'
+    assert data['today'] == '2026-12-03'
+    assert client.get('/progress/activity?year=2026&month=11', headers=owner['headers']).json()['active_dates'] == []
+    isolated_response = client.get('/progress/activity', headers=other['headers'], params={'year': 2026, 'month': 12, 'user_id': str(owner['user'].id)})
+    assert isolated_response.status_code == 200
+    isolated = isolated_response.json()
+    assert isolated['active_dates'] == [] and isolated['current_streak_started_on'] is None
+    clock(monkeypatch, '2026-12-04T01:00:00+00:00')
+    broken = client.get('/progress/activity?year=2026&month=12', headers=owner['headers']).json()
+    assert broken['current_streak'] == 0 and broken['current_streak_started_on'] is None
+    assert broken['longest_streak'] == 2 and broken['active_dates'] == data['active_dates']
+
+
+def test_activity_calendar_requires_login_and_valid_month(client, ownership_case):
+    assert client.get('/progress/activity?year=2026&month=12').status_code == 401
+    for query in ('year=0&month=12', 'year=10000&month=12', 'year=2026&month=0', 'year=2026&month=13'):
+        assert client.get('/progress/activity?' + query, headers=ownership_case['owner']['headers']).status_code == 422
+
+
 def test_first_goal_completion_updates_only_its_player_and_returns_summary(client, ownership_case):
     owner, other = ownership_case['owner'], ownership_case['other']
     progress(client, owner)

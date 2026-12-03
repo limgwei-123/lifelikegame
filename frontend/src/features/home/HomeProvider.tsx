@@ -4,6 +4,8 @@ import { useSession } from '../../session/SessionProvider';
 import { HomeController } from './controller';
 import { CompletionToast } from '../adventure/CompletionToast';
 import { AIProvider } from '../ai/AIProvider';
+import { GuideProvider, useGuide } from '../onboarding/GuideProvider';
+import { GuideOverlay } from '../onboarding/GuideOverlay';
 
 const HomeContext = createContext<HomeController | null>(null);
 export function HomeProvider({ children }: PropsWithChildren) {
@@ -21,7 +23,11 @@ export function HomeProvider({ children }: PropsWithChildren) {
       controller.stop();
     };
   }, [controller]);
-  return <HomeContext.Provider value={controller}><AIProvider home={controller}><View style={{ flex: 1 }}>{children}<FeedbackLayer /></View></AIProvider></HomeContext.Provider>;
+  return <HomeContext.Provider value={controller}><GuideProvider><AIProvider home={controller}><GuidedContent>{children}</GuidedContent></AIProvider></GuideProvider></HomeContext.Provider>;
+}
+function GuidedContent({ children }: PropsWithChildren) {
+  const guide = useGuide(), hidden = Platform.OS !== 'web' && guide.open;
+  return <View style={{ flex: 1 }}><View style={{ flex: 1 }} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>{children}<FeedbackLayer /></View><GuideOverlay scope="page" /></View>;
 }
 function FeedbackLayer() {
   const { feedback, controller } = useHome();

@@ -7,7 +7,7 @@ import { useTheme } from '../../src/theme/ThemeProvider';
 import { HomeProvider } from '../../src/features/home/HomeProvider';
 
 const destinations: Record<string, { title: string; icon: IconName }> = {
-  index: { title: '首页', icon: 'home' }, adventure: { title: '冒险', icon: 'compass' }, me: { title: '我的', icon: 'user' },
+  index: { title: '首页', icon: 'home' }, calendar: { title: '待办', icon: 'calendar' }, adventure: { title: '冒险', icon: 'compass' }, me: { title: '我的', icon: 'user' },
 };
 export default function TabLayout() {
   return <HomeProvider><Navigation /></HomeProvider>;
@@ -45,7 +45,8 @@ function Navigation() {
       </View>}
     </View>}>
     <Tabs.Screen name="index" options={{ title: '首页' }} />
+    <Tabs.Screen name="calendar" options={{ title: '待办' }} />
     <Tabs.Screen name="adventure" options={{ title: '冒险' }} />
-    <Tabs.Screen name="me" options={{ title: '我的' }} />
+    <Tabs.Screen name="me" options={{ title: '我的', popToTopOnBlur: true }} />
   </Tabs>;
 }
