@@ -60,7 +60,7 @@ export function Field({ label, icon, secret = false, inputRef, ...props }:
       <Icon name={icon} size={18} color={colors.muted} />
       <TextInput {...props} ref={inputRef} accessibilityLabel={label} placeholderTextColor={colors.muted}
         secureTextEntry={secret && !visible} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        style={[styles.input, { color: colors.text }]} />
+        style={[styles.input, { color: colors.text, textAlignVertical: props.multiline ? 'top' : 'center' }]} />
       {secret && <Pressable accessibilityRole="button" accessibilityLabel={visible ? t("隐藏密码") : t("显示密码")}
         onPress={() => setVisible(value => !value)} hitSlop={10} style={styles.eye}>
         <Icon name={visible ? 'eye-off' : 'eye'} color={colors.muted} size={18} />
@@ -88,8 +88,8 @@ export const styles = StyleSheet.create({
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   button: { minHeight: 50, paddingHorizontal: 20, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 9 },
   buttonText: { fontSize: 15, fontWeight: '700' },
-  field: { borderWidth: 1, borderRadius: 13, paddingLeft: 15, flexDirection: 'row', alignItems: 'center', minHeight: 53, gap: 10 },
-  input: { flex: 1, fontSize: 15, minHeight: 51, paddingVertical: 12, paddingRight: 12, outlineWidth: 0 },
+  field: { borderWidth: 1, borderRadius: 13, paddingLeft: 16, flexDirection: 'row', alignItems: 'center', minHeight: 56, gap: 12 },
+  input: { flex: 1, minWidth: 0, fontSize: 15, minHeight: 54, paddingVertical: 14, paddingLeft: 4, paddingRight: 16, outlineStyle: 'solid', outlineWidth: 0 },
   eye: { minWidth: 44, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   card: { borderRadius: 24, borderWidth: 1, padding: 24 },
   message: { padding: 12, borderRadius: 12 },
