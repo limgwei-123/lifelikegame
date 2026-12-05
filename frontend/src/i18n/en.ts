@@ -460,5 +460,6 @@ export const en: Record<string, string> = {
   "保存": "Save",
   "确定删除「{0}」？": "Delete “{0}”?",
   " · 今天": " · Today",
-  " · 明天": " · Tomorrow"
+  " · 明天": " · Tomorrow",
+  "左右滑动查看更多目标": "Swipe sideways to see more goals"
 };

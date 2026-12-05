@@ -1,14 +1,18 @@
 import { t, useLocale } from '../../i18n';
+import { useRef, type ComponentRef } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Card, Icon } from '../../components/ui';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useHome } from './HomeProvider';
 import { goalCounts } from './goals';
 import type { TaskInstance } from '../../api/tasks';
+import { useHorizontalDrag } from '../../components/useHorizontalDrag';
 
 export function GoalStrip({ value, onChange, onCreate, rows, disabled, ready }: { value: number | null; onChange: (id: number | null) => void; onCreate: () => void; rows: TaskInstance[]; disabled: boolean; ready: boolean }) {
   useLocale();
   const { colors } = useTheme(); const { data } = useHome();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useHorizontalDrag(scroll, data?.goals.length ?? 0);
   if (!data) return null;
   return <Card style={{ padding: 16, gap: 12 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -18,7 +22,8 @@ export function GoalStrip({ value, onChange, onCreate, rows, disabled, ready }: 
         <Icon name="plus" size={14} color={colors.accent} /><Text style={{ color: colors.accent, fontSize: 12 }}>{t("新建")}</Text>
       </Pressable>
     </View>
-    {!data.goals.length ? <Text style={{ color: colors.muted, fontSize: 12, paddingBottom: 4 }}>{t("给想坚持的事一个小目标，也可以先记普通待办。")}</Text> : <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+    {!data.goals.length ? <Text style={{ color: colors.muted, fontSize: 12, paddingBottom: 4 }}>{t("给想坚持的事一个小目标，也可以先记普通待办。")}</Text> : <ScrollView ref={scroll} testID="goal-scroll" horizontal showsHorizontalScrollIndicator
+      accessibilityHint={t('左右滑动查看更多目标')} contentContainerStyle={{ gap: 8, paddingBottom: 4 }}>
       <Pressable accessibilityRole="button" accessibilityLabel={t("筛选全部任务")} aria-pressed={value === null} disabled={disabled} onPress={() => onChange(null)}
         style={{ paddingHorizontal: 14, minHeight: 58, justifyContent: 'center', borderRadius: 13, backgroundColor: value === null ? colors.accentSoft : colors.mutedSurface }}>
         <Text style={{ color: value === null ? colors.accent : colors.muted, fontSize: 12, fontWeight: '700' }}>{t("全部")}</Text>

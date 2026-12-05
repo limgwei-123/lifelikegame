@@ -79,17 +79,7 @@ export function HomeScreen({ upcomingView = false }: { upcomingView?: boolean })
         <Text accessibilityRole="header" style={{ color: colors.text, fontSize: 25, fontWeight: '800' }}>{t("今天")}</Text>
         <Text testID="home-today-date" style={{ color: colors.muted, fontSize: 13 }}>{fullDateLabel(selected)}</Text>
       </View>
-      <Card style={{ flexDirection: 'row', justifyContent: 'space-between', padding: 20 }}>
-        <View style={{ gap: 9 }}>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>{selectedGoal !== null ? t("目标已完成") : selected === data.progress.today ? t("今日已完成") : t("当天任务已完成")}</Text>
-          <Text testID="completion-count" style={{ color: colors.text, fontSize: 26, fontWeight: '800' }}>{selectedGoal === null && selected === data.progress.today ? data.progress.completed_today : dateReady ? done.length : '—'}<Text style={{ fontSize: 12, fontWeight: '400', color: colors.muted }}>{t("件")}</Text></Text>
-        </View>
-        <View style={{ width: 1, backgroundColor: colors.border }} />
-        <View style={{ gap: 9, minWidth: 85 }}>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>{t("待完成")}</Text>
-          <Text style={{ color: colors.accent, fontSize: 26, fontWeight: '800' }}>{loading || !dateReady ? '—' : todo.length}<Text style={{ fontSize: 12, fontWeight: '400', color: colors.muted }}>{t("件")}</Text></Text>
-        </View>
-      </Card>
+
     </>}
     {!upcomingView && data && <GuideTarget id="home-boss"><BossCard progress={data.progress} feedback={feedback} compact onPress={() => { if (guide.open && guide.step === 3) void guide.controller.next(); router.navigate('/adventure'); }} /></GuideTarget>}
     {!upcomingView && data && <GuideTarget id="home-goals"><GoalStrip rows={rows} value={selectedGoal} onChange={setSelectedGoal} onCreate={() => { if (guide.open) void guide.controller.close(); setGoalEditor(true); }} disabled={locked} ready={dateReady && !loading} /></GuideTarget>}

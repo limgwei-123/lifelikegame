@@ -79,7 +79,7 @@ or frontend midnight scheduler runs.
 Task creation defaults to no goal. Web uses a native dropdown; Android/iOS use
 a bottom-sheet selection list. Changing or clearing a goal resets the scoring
 selection to the system default; scoring controls appear only for goal tasks.
-The compact goal strip sits between the boss card and task list. It shows counts
+Home omits the completion/pending summary card. Goal cards keep native finger swiping and support mouse dragging on Web when they overflow, without changing the selected goal while dragging. The compact goal strip sits between the boss card and task list. It shows counts
 for the currently displayed occurrences, filters the task list on selection and
 opens the existing goal editor. Adding a task under a goal filter preselects that
 goal. These counts are not lifetime goal completion percentages. The task-list
