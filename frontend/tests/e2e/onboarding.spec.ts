@@ -183,6 +183,7 @@ test('first-login tutorial, persistent dismissal, help replay and goal dropdown'
   await page.getByRole('tab', { name: '我的', exact: true }).click();
   await expect(page.getByTestId('profile-card')).toBeVisible();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByRole('dialog', { name: '确定退出登录？', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
   await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
@@ -190,6 +191,7 @@ test('first-login tutorial, persistent dismissal, help replay and goal dropdown'
   // A different account on the same browser gets its own first-login tutorial.
   await page.getByRole('tab', { name: '我的', exact: true }).click();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByRole('dialog', { name: '确定退出登录？', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
   const otherEmail = `onboarding-other-${Date.now()}@example.com`;
   expect((await request.post(`${api}/auth/signup`, { data: { email: otherEmail, password } })).status()).toBe(201);

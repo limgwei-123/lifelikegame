@@ -1,0 +1,98 @@
+import { expect, test } from '@playwright/test';
+import { skipFirstTutorial } from './tutorial-helper';
+
+test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires isolated disposable backend for signup');
+test('Android Google entry, real password login, binding states and first-password recovery', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/login');
+  await expect(page.getByRole('button', { name: '使用 Google 继续', exact: true })).toBeDisabled();
+  await expect(page.getByText('请在 Android 安装版中使用 Google 登录。')).toHaveCount(0);
+  const create = await page.getByRole('link', { name: '创建账号', exact: true }).boundingBox();
+  const google = await page.getByRole('button', { name: '使用 Google 继续', exact: true }).boundingBox();
+  expect(google!.y).toBeGreaterThan(create!.y + create!.height);
+  await page.screenshot({ path: testInfo.outputPath('google-login-phone.png'), fullPage: true });
+  const email = `google-ui-${Date.now()}@example.com`, password = 'Review-only-Password2026!';
+  await page.getByRole('link', { name: '创建账号', exact: true }).click();
+  await page.getByLabel('邮箱', { exact: true }).fill(email);
+  await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByLabel('确认密码', { exact: true }).fill(password);
+  await page.getByRole('button', { name: '创建账号', exact: true }).click();
+  await expect(page.getByText('注册成功，请登录。')).toBeVisible();
+  await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByRole('button', { name: '登录', exact: true }).click();
+  await skipFirstTutorial(page);
+  await page.getByRole('tab', { name: '我的', exact: true }).click();
+  await page.getByTestId('profile-google-account').click();
+  // Browser cannot open the native chooser, but must not show an intermediate binding sheet.
+  await expect(page.getByRole('dialog',{name:'Google 账号',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'绑定 Google 账号',exact:true})).toHaveCount(0);
+  await expect(page.getByText('请在 Android 安装版中使用 Google 登录。')).toBeVisible();
+  // Flags and photo are mocked only to inspect linked UI, never native acceptance.
+  let linkedMock = true, deleted = 0;
+  const photo='https://lh3.googleusercontent.com/a/test-profile';
+  await page.route(photo, route => route.fulfill({path:'assets/brand/adventurer.png',contentType:'image/png'}));
+  await page.route('**/auth/methods', route => route.fulfill({json:{password_enabled:true,google_linked:linkedMock,google_avatar_url:linkedMock ? photo : null}}));
+  await page.route('**/auth/google/link', route => {
+    expect(route.request().method()).toBe('DELETE'); deleted++; linkedMock=false;
+    return route.fulfill({status:204});
+  });
+  await page.reload();
+  await expect(page.getByTestId('google-profile-avatar')).toBeVisible();
+  await page.getByTestId('profile-google-account').click();
+  let unlinkDialog=page.getByRole('dialog',{name:'解除 Google 绑定？',exact:true});
+  await expect(unlinkDialog).toBeVisible();
+  await unlinkDialog.getByRole('button',{name:'取消',exact:true}).click();
+  expect(deleted).toBe(0);
+  await expect(page.getByTestId('google-profile-avatar')).toBeVisible();
+  const badge=await page.getByTestId('profile-google-account').boundingBox();
+  const profile=await page.getByTestId('profile-card').boundingBox();
+  expect(badge!.x).toBeGreaterThan(profile!.x+profile!.width);
+  expect(badge!.x+badge!.width).toBeLessThanOrEqual(390);
+  await page.screenshot({path:testInfo.outputPath('google-profile-card-phone.png'),fullPage:true});
+  // The separate Google button must never trigger profile editing.
+  await page.getByTestId('profile-card').click();
+  await expect(page.getByRole('dialog',{name:'个人资料',exact:true})).toBeVisible();
+  await page.getByRole('dialog',{name:'个人资料',exact:true}).getByRole('button',{name:'关闭',exact:true}).click();
+  await page.getByTestId('profile-google-account').click();
+  unlinkDialog=page.getByRole('dialog',{name:'解除 Google 绑定？',exact:true});
+  await unlinkDialog.getByRole('button',{name:'确认解除绑定',exact:true}).click();
+  await expect(unlinkDialog).toBeHidden();
+  await expect(page.getByTestId('google-profile-icon')).toBeVisible();
+  expect(deleted).toBe(1);
+  await page.unroute('**/auth/methods');
+  await page.unroute('**/auth/google/link');
+  // Simulate server flags only to inspect linked/passwordless layouts, never real acceptance.
+  await page.route('**/auth/methods', route => route.fulfill({ json: { password_enabled: false, google_linked: true } }));
+  await page.reload();
+  await expect(page.getByTestId('profile-google-account')).toBeEnabled();
+  await page.getByRole('button', { name: 'Google 账号', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Google 账号', exact: true });
+  await expect(sheet.getByText('Google 账号已绑定')).toBeVisible();
+  await expect(sheet.getByRole('button',{name:'解除绑定',exact:true})).toHaveCount(0);
+  await expect(sheet.getByRole('button',{name:'设置密码',exact:true})).toBeVisible();
+  await expect(sheet.getByLabel('当前密码', { exact: true })).toHaveCount(0);
+  await sheet.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('button', { name: '修改密码', exact: true }).click();
+  const firstPassword = page.getByRole('dialog', { name: '设置密码', exact: true });
+  await expect(firstPassword.getByLabel('当前密码', { exact: true })).toHaveCount(0);
+  await firstPassword.getByRole('button', { name: '设置密码', exact: true }).click();
+  await expect(page).toHaveURL(/\/forgot-password\?email=/);
+  await expect(page.getByLabel('邮箱', { exact: true })).toHaveValue(email);
+  // Only email/Google external boundaries are simulated; verify revoked-session UX.
+  await page.route('**/auth/forgot-password', route => route.fulfill({ status:202, json:{} }));
+  await page.route('**/auth/verify-reset-code', route => route.fulfill({ json:{reset_token:'x'.repeat(43)} }));
+  await page.route('**/auth/reset-password', route => route.fulfill({ status:204 }));
+  await page.getByRole('button',{name:'发送验证码',exact:true}).click();
+  await page.getByLabel('验证码',{exact:true}).fill('012345');
+  await page.getByRole('button',{name:'验证并继续',exact:true}).click();
+  await page.getByLabel('新密码',{exact:true}).fill('Replacement-password2026!');
+  await page.getByLabel('确认密码',{exact:true}).fill('Replacement-password2026!');
+  await page.getByRole('button',{name:'设置新密码',exact:true}).click();
+  await expect(page.getByText('密码已重置，请使用新密码重新登录。')).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem('lifelikegame_access_token'))).toBeNull();
+  await page.goto('/me');
+  await expect(page.getByRole('heading',{name:'欢迎回来',exact:true})).toBeVisible();
+  expect(errors).toEqual([]);
+});

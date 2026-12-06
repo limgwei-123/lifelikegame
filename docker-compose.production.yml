@@ -23,6 +23,7 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set the production DB URL using host db and encoded credentials}
       JWT_SECRET: ${JWT_SECRET:?Set a random secret of at least 32 characters}
       FRONTEND_URL: ${FRONTEND_URL:?Set the HTTPS browser origin}
+      GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}
       TIMEZONE: ${TIMEZONE:-Asia/Kuala_Lumpur}
       SCHEDULER_ENABLED: "true"
       PORT: "8000"

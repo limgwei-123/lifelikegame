@@ -1,21 +1,23 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ApiError } from '../../api/client';
 import { Brand, Button, Field, Message } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { useSession } from '../../session/SessionProvider';
 import { useTheme } from '../../theme/ThemeProvider';
-import { requestRecovery, verifyRecoveryCode, submitReset } from './recovery';
+import { requestRecovery, verifyRecoveryCode, resetPasswordAndClearSession } from './recovery';
 import { VerificationCodeInput } from './VerificationCodeInput';
 
 export function PasswordRecoveryScreen() {
   const { locale } = useLocale();
   const { api, controller } = useSession();
   const { colors } = useTheme(), insets = useSafeAreaInsets();
+  const compact = useWindowDimensions().height < 760;
+  const params = useLocalSearchParams<{ email?: string }>();
   const [phase, setPhase] = useState<'email' | 'verify' | 'password' | 'done'>('email');
-  const [email, setEmail] = useState(''), [code, setCode] = useState('');
+  const [email, setEmail] = useState(typeof params.email === 'string' ? params.email : ''), [code, setCode] = useState('');
   const [password, setPassword] = useState(''), [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const [retryAt, setRetryAt] = useState(0), [now, setNow] = useState(Date.now());
@@ -65,7 +67,7 @@ export function PasswordRecoveryScreen() {
     if (password !== confirm) { setError('两次输入的密码不一致。'); return; }
     submitting.current = true; setBusy(true);
     try {
-      await submitReset(api, email, resetToken.current, password);
+      await resetPasswordAndClearSession(controller, email, resetToken.current, password);
       if (mounted.current) { clearPrivate(); setPhase('done'); }
     } catch (cause) {
       if (mounted.current && cause instanceof ApiError && cause.code === 'PASSWORD_RESET_EXPIRED') {
@@ -74,21 +76,24 @@ export function PasswordRecoveryScreen() {
       handleError(cause);
     } finally { submitting.current = false; if (mounted.current) setBusy(false); }
   };
-  const returnToLogin = async () => { clearPrivate(); await controller.logout(); router.replace('/login'); };
+  const returnToLogin = async () => {
+    clearPrivate();
+    router.replace(controller.getSnapshot().status === 'signedIn' ? '/' : '/login');
+  };
   const submit = phase === 'email' ? sendCode : phase === 'verify' ? verifyCode : reset;
   return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.scroll,
-      { paddingTop: Math.max(32, insets.top + 20), paddingBottom: Math.max(28, insets.bottom + 20) }]}>
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <Brand large />
-        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{t(phase === 'verify' ? '输入验证码' : phase === 'password' ? '设置新密码' : '找回密码')}</Text>
+      { paddingTop: Math.max(compact ? 12 : 32, insets.top + (compact ? 8 : 20)), paddingBottom: Math.max(compact ? 12 : 28, insets.bottom + (compact ? 8 : 20)) }]}>
+      <View style={[styles.card, compact && { padding: 20, gap: 12 }, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <Brand large={!compact} />
+        <Text accessibilityRole="header" style={[styles.title, compact && { fontSize: 24 }, { color: colors.text }]}>{t(phase === 'verify' ? '输入验证码' : phase === 'password' ? '设置新密码' : '找回密码')}</Text>
         {phase === 'done' ? <>
           <Message success text={t('密码已重置，请使用新密码重新登录。')} />
           <Button title={t('返回登录')} onPress={() => { void returnToLogin(); }} />
         </> : <>
           {phase === 'email' ? <>
             <Text style={{ color: colors.muted, lineHeight: 23 }}>{t('输入注册邮箱，我们会向你发送验证码。')}</Text>
-            <Field label={t('邮箱')} icon="mail" value={email} onChangeText={setEmail} placeholder="you@example.com"
+            <Field compact={compact} label={t('邮箱')} icon="mail" value={email} onChangeText={setEmail} placeholder="you@example.com"
               keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" editable={!busy}
               returnKeyType="go" onSubmitEditing={() => { void sendCode(); }} />
           </> : phase === 'verify' ? <>
@@ -100,14 +105,14 @@ export function PasswordRecoveryScreen() {
             <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}>{t('验证码 10 分钟内有效。')}</Text>
           </> : <>
             <Text style={{ color: colors.muted, lineHeight: 23 }}>{t('邮箱验证成功，请设置新密码。')}</Text>
-            <Field label={t('新密码')} icon="lock" secret value={password} onChangeText={setPassword} placeholder={t('至少 8 个字符')}
+            <Field compact={compact} label={t('新密码')} icon="lock" secret value={password} onChangeText={setPassword} placeholder={t('至少 8 个字符')}
               autoCapitalize="none" autoCorrect={false} autoComplete="new-password" editable={!busy} autoFocus />
-            <Field label={t('确认密码')} icon="shield" secret value={confirm} onChangeText={setConfirm} placeholder={t('再输入一次密码')}
+            <Field compact={compact} label={t('确认密码')} icon="shield" secret value={confirm} onChangeText={setConfirm} placeholder={t('再输入一次密码')}
               autoCapitalize="none" autoCorrect={false} autoComplete="new-password" editable={!busy}
               returnKeyType="go" onSubmitEditing={() => { void reset(); }} />
           </>}
           <Message text={error ? t(error) : null} />
-          <Button title={t(phase === 'email' ? '发送验证码' : phase === 'verify' ? '验证并继续' : '设置新密码')} busy={busy}
+          <Button compact={compact} title={t(phase === 'email' ? '发送验证码' : phase === 'verify' ? '验证并继续' : '设置新密码')} busy={busy}
             onPress={() => { void submit(); }} />
           {phase === 'verify' && <>
             <View style={styles.actions}>
@@ -117,7 +122,7 @@ export function PasswordRecoveryScreen() {
             </View>
             <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 20 }}>{t('未收到邮件？请检查垃圾邮件（Spam）。')}</Text>
           </>}
-          <Button secondary title={t('返回登录')} disabled={busy} onPress={() => { void returnToLogin(); }} />
+          <Button compact={compact} secondary title={t('返回登录')} disabled={busy} onPress={() => { void returnToLogin(); }} />
         </>}
       </View>
     </ScrollView>

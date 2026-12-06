@@ -99,3 +99,9 @@ def require_password_change(
 ) -> User:
     limiter.check('change-password', str(current_user.id), RateLimitItemPerMinute(5))
     return current_user
+
+
+def require_google_link(current_user: User = Depends(get_current_user),
+                        limiter: RequestRateLimiter = Depends(get_request_limiter)) -> User:
+    limiter.check('google-link', str(current_user.id), RateLimitItemPerMinute(5))
+    return current_user

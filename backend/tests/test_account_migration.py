@@ -64,7 +64,7 @@ def test_account_upgrade_preserves_user_password_points_and_progress_and_default
             connection.execute(sa.text('UPDATE users SET auth_version=-1'))
     command.downgrade(config, PREVIOUS)
     assert rows(engine, 'users') == before and rows(engine, 'task_completions') == history
-    assert ScriptDirectory(str(BACKEND / 'alembic')).get_heads() == ['e1a3c6d8f054']
+    assert ScriptDirectory(str(BACKEND / 'alembic')).get_heads() == ['a3c5e7f901b2']
 
 
 @pytest.mark.parametrize('field,value', [('display_name', 'Player'), ('avatar_key', 'sun'), ('auth_version', 1)])

@@ -231,6 +231,59 @@ no retry queue. Users can resend after the cooldown. Never enable SMTP protocol
 debugging in production. Upgrade through the new migration to invalidate old
 web links and add the persistent failed-attempt counter.
 
+Google sign-in uses the existing backend accounts and access tokens. Configure
+`GOOGLE_WEB_CLIENT_ID` with the OAuth **Web application** client ID used as the
+Android server client ID. The Android OAuth client ID and SHA-1 configure the
+native app in Google Cloud; they are not the backend token audience. The ID is
+public configuration, and no Google client secret, SMTP password or service
+account key is needed for this flow. Missing configuration disables only Google
+sign-in with `GOOGLE_AUTH_NOT_CONFIGURED` (503).
+
+`POST /auth/google` accepts `{ "id_token": "..." }`, verifies it using Google's
+SDK, and returns the usual app access token. Only a verified email and valid
+Google issuer, signature, audience, lifetime and subject are accepted. Tokens
+are never saved. Signing certificates are fetched over verified HTTPS with a
+bounded timeout; this small-tool implementation fetches per login rather than
+adding a separate cache service. Use HTTPS for the API in production.
+
+New Google users have no password. Repeated logins use the stored Google
+subject and never overwrite local email/profile data. Existing emails (including
+case variants and deleted accounts) are reserved by both signup paths: sign in to the original
+password account and explicitly call `POST /auth/google/link` with a bearer app
+session and `{ "id_token": "..." }`. No repeat password is required. The Google email
+must match. Binding another user's Google identity or replacing an existing
+binding is rejected. There is no automatic merge. `DELETE /auth/google/link`
+unlinks the authenticated account idempotently, but refuses to remove the only
+login method: a Google-only account must first set a password through email-code
+recovery. Unlink retains existing app sessions and all user data. Ordinary and Google signup
+share the same per-email transaction lock and case-insensitive reservation
+check. Existing case-variant accounts are preserved, never automatically merged.
+
+`GET /auth/methods` requires a session and reports only `password_enabled` and
+`google_linked`. A passwordless account's password login returns the usual 401;
+change-password returns `PASSWORD_NOT_SET` (409). The existing email recovery
+flow can set its first password and revoke old sessions, preserving its Google
+binding and app data. Google login shares the password-login IP limit; binding
+is limited to five attempts per signed-in user per minute.
+
+The Google identity migration preserves existing hashes, balances and progress.
+Downgrade refuses while any Google identity or passwordless account remains.
+The Android app includes Google sign-in and direct account linking from
+the Google control on the right of the Me profile card. An unlinked icon opens
+the native account chooser immediately, without an intermediate binding sheet.
+Linked accounts show
+their Google photo; tapping it opens unlink confirmation directly. Only a safe
+Google HTTPS picture from verified identity claims is stored, separately from
+the app avatar. Older links show the Google icon until their next Google login.
+Migration `a3c5e7f901b2` adds this nullable cosmetic metadata without changing
+credentials or progress. Browser preview retains password login without loading
+native SDKs; the native account chooser requires the Android app. Google-only users can set a password
+through the existing email-code flow; a completed reset clears the revoked
+current session without clearing a newer login.
+See [Android setup and device acceptance](docs/GOOGLE_SIGN_IN_ANDROID.md).
+JS exports and backend tests do not prove native compilation or a real Google
+account login; a rebuilt APK and device acceptance remain required.
+
 After separately approving migration of the production database, run:
 
 ```bash

@@ -16,7 +16,7 @@ test('real profile, timezone, device appearance and password revocation', async 
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page);
   await page.getByRole('tab', { name: '我的', exact: true }).click();
-  await expect(page.getByTestId('profile-card')).toContainText('编辑资料');
+  await expect(page.getByRole('button', { name: '编辑资料', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '个人资料', exact: true })).toHaveCount(1);
   await page.getByRole('button', { name: '个人资料', exact: true }).click();
   let profile = page.getByRole('dialog', { name: '个人资料', exact: true });

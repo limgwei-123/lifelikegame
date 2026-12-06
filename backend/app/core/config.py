@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import AnyHttpUrl, Field, SecretStr, TypeAdapter, model_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, TypeAdapter, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 60
 
     frontend_url: str | None = None
+    google_web_client_id: str | None = Field(default=None, max_length=255)
+
+    @field_validator('google_web_client_id', mode='before')
+    @classmethod
+    def clean_google_client_id(cls, value):
+        return value.strip() or None if isinstance(value, str) else value
 
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)

@@ -18,11 +18,21 @@ export class ApiError extends Error {
 }
 
 function messageFor(status: number, code: string, authenticated: boolean, path: string, serverMessage?: unknown): string {
+  const googleMessages: Record<string, string> = {
+    GOOGLE_LINK_REQUIRED: '这个邮箱已有账号，请先用原密码登录，再到“我的 → Google 账号”绑定。',
+    GOOGLE_AUTH_INVALID: 'Google 身份验证未通过，请重新选择账号。',
+    GOOGLE_AUTH_NOT_CONFIGURED: 'Google 登录尚未配置。',
+    GOOGLE_AUTH_UNAVAILABLE: 'Google 登录暂不可用，请稍后重试。',
+    GOOGLE_ACCOUNT_CONFLICT: '这个 Google 账号已绑定其他账号，或当前账号已有其他绑定。',
+    GOOGLE_EMAIL_MISMATCH: '请选择与当前账号邮箱相同的 Google 账号。',
+    PASSWORD_NOT_SET: '请先通过邮箱验证码设置密码。',
+  };
+  if (path.startsWith('/auth/') && Object.hasOwn(googleMessages, code)) return googleMessages[code];
   if (path === '/auth/verify-reset-code' && code === 'PASSWORD_RESET_INVALID') return '验证码不正确、已过期或尝试次数过多，请检查或重新发送。';
   if (path === '/auth/reset-password' && code === 'PASSWORD_RESET_EXPIRED') return '验证已过期，请重新获取验证码。';
   if (path === '/auth/forgot-password' && code === 'PASSWORD_RECOVERY_UNAVAILABLE') return '找回密码暂不可用，请联系管理员。';
   if (status === 401) return authenticated ? '登录已失效，请重新登录。' : '邮箱或密码不正确。';
-  if (status === 403) return path === '/auth/change-password' ? '当前密码不正确。' : '暂时无法执行此操作。';
+  if (status === 403) return ['/auth/change-password', '/auth/google/link'].includes(path) ? '当前密码不正确。' : '暂时无法执行此操作。';
   const aiMessages: Record<string, string> = {
     AI_DAILY_LIMIT_EXCEEDED: '今日 AI 额度已用完，请重置后再试。',
     AI_REQUEST_IN_PROGRESS: '已有 AI 请求正在处理中，请稍候。',
@@ -89,7 +99,8 @@ export class ApiClient {
         // that may repeat the password submitted to the server.
         const code = data && typeof data === 'object' && 'code' in data && typeof data.code === 'string'
           ? data.code : 'REQUEST_FAILED';
-        if (response.status === 401 && context) await this.unauthorized(context);
+        // Google credential failure is distinct from an expired app JWT.
+        if (response.status === 401 && context && !(path === '/auth/google/link' && code === 'GOOGLE_AUTH_INVALID')) await this.unauthorized(context);
         const retry = Number(response.headers.get('Retry-After'));
         const serverMessage = data && typeof data === 'object' && 'message' in data ? data.message : undefined;
         throw new ApiError(response.status, code, messageFor(response.status, code, !!context, path, serverMessage),

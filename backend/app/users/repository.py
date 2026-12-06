@@ -1,5 +1,6 @@
 from sqlalchemy.orm import Session
-from sqlalchemy import select
+from sqlalchemy import select, func, text
+import hashlib
 
 from app.users.models import User
 
@@ -21,7 +22,16 @@ class UserRepository:
 
     def is_email_registered(self, email: str) -> bool:
         # Deleted accounts retain their email reservation, but cannot log in.
-        return self.db.query(User.id).filter(User.email == email).first() is not None
+        return self.db.scalar(select(User.id).where(func.lower(User.email) == email.lower()).limit(1)) is not None
+
+    @staticmethod
+    def registration_email_lock_key(email: str) -> int:
+        value = f'account-email:{email.lower()}'.encode()
+        return int.from_bytes(hashlib.sha256(value).digest()[:8], 'big', signed=True)
+
+    def lock_registration_email(self, email: str) -> None:
+        self.db.execute(text('SELECT pg_advisory_xact_lock(:key)'),
+                        {'key': self.registration_email_lock_key(email)})
 
     def get_by_id_for_update(self, user_id: str) -> User | None:
         return self.db.execute(

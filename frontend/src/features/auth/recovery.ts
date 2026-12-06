@@ -1,4 +1,5 @@
 import { ApiError, type ApiClient } from '../../api/client';
+import type { SessionController } from '../../session/controller';
 
 export function requestRecovery(api: ApiClient, email: string, language: 'en' | 'zh-CN') {
   return api.request('/auth/forgot-password', { method: 'POST', auth: false, body: { email: email.trim(), language } });
@@ -16,4 +17,12 @@ export async function verifyRecoveryCode(api: ApiClient, email: string, code: st
 
 export function submitReset(api: ApiClient, email: string, resetToken: string, newPassword: string) {
   return api.request('/auth/reset-password', { method: 'POST', auth: false, body: { email: email.trim(), reset_token: resetToken, new_password: newPassword } });
+}
+
+export async function resetPasswordAndClearSession(session: SessionController, email: string, resetToken: string, newPassword: string) {
+  const affected = session.getSnapshot().user?.email.toLowerCase() === email.trim().toLowerCase()
+    ? session.captureAuth() : null;
+  await submitReset(session.api, email, resetToken, newPassword);
+  // Reset revokes this JWT. Never clear a login made while the reset was pending.
+  if (affected && session.isCurrent(affected)) await session.logout();
 }

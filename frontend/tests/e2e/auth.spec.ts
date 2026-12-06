@@ -37,6 +37,14 @@ test('real registration, login, navigation, restore, expiry and logout', async (
   await expect(page.getByRole('tab', { name: '首页' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('phone-account.png') });
   await page.getByRole('button', { name: '退出登录' }).click();
+  const signOutDialog = page.getByRole('dialog', { name: '确定退出登录？', exact: true });
+  await expect(signOutDialog).toBeVisible();
+  const signOutBox = await signOutDialog.boundingBox();
+  expect(Math.abs(signOutBox!.y + signOutBox!.height / 2 - 844 / 2)).toBeLessThan(3);
+  await signOutDialog.getByRole('button', { name: '取消', exact: true }).click();
+  await expect(page.getByRole('tab', { name: '我的', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByRole('dialog', { name: '确定退出登录？', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
   await page.goto('/adventure');
   await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();

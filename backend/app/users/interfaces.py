@@ -16,6 +16,9 @@ class UserServiceInterface(Protocol):
 
   def is_email_registered(self, email: str) -> bool:
     ...
+
+  def lock_registration_email(self, email: str) -> None:
+    ...
   def update_user_point(self, user_id: str, delta: int) -> User:
     ...
 

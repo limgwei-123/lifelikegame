@@ -48,19 +48,19 @@ export function Button({ title, onPress, busy = false, secondary = false, icon, 
   </Pressable>;
 }
 
-export function Field({ label, icon, secret = false, inputRef, ...props }:
-  TextInputProps & { label: string; icon: IconName; secret?: boolean; inputRef?: Ref<ComponentRef<typeof TextInput>> }) {
+export function Field({ label, icon, secret = false, inputRef, compact = false, ...props }:
+  TextInputProps & { label: string; icon: IconName; secret?: boolean; compact?: boolean; inputRef?: Ref<ComponentRef<typeof TextInput>> }) {
   useLocale();
   const { colors } = useTheme();
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
-  return <View style={{ gap: 9 }}>
+  return <View style={{ gap: compact ? 6 : 9 }}>
     <Text style={{ color: colors.text, fontSize: 13, fontWeight: '600' }}>{label}</Text>
-    <View style={[styles.field, { backgroundColor: colors.surface, borderColor: focused ? colors.accent : colors.border }]}>
+    <View style={[styles.field, compact && { minHeight: 48 }, { backgroundColor: colors.surface, borderColor: focused ? colors.accent : colors.border }]}>
       <Icon name={icon} size={18} color={colors.muted} />
       <TextInput {...props} ref={inputRef} accessibilityLabel={label} placeholderTextColor={colors.muted}
         secureTextEntry={secret && !visible} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-        style={[styles.input, { color: colors.text, textAlignVertical: props.multiline ? 'top' : 'center' }]} />
+        style={[styles.input, compact && { minHeight: 46, paddingVertical: 10 }, { color: colors.text, textAlignVertical: props.multiline ? 'top' : 'center' }]} />
       {secret && <Pressable accessibilityRole="button" accessibilityLabel={visible ? t("隐藏密码") : t("显示密码")}
         onPress={() => setVisible(value => !value)} hitSlop={10} style={styles.eye}>
         <Icon name={visible ? 'eye-off' : 'eye'} color={colors.muted} size={18} />

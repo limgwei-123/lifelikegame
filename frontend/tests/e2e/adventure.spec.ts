@@ -89,6 +89,7 @@ test('real boss hits, defeat, second round, reduced motion and account isolation
   expect((await request.post(`${api}/auth/signup`, { data: { email: other, password } })).status()).toBe(201);
   await page.getByRole('tab', { name: '我的', exact: true }).click();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
+  await page.getByRole('dialog', { name: '确定退出登录？', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
   await page.getByLabel('邮箱', { exact: true }).fill(other); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page); await ready();

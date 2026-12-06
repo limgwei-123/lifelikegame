@@ -78,14 +78,29 @@ export class SessionController {
     }
   };
 
-  signIn = async (email: string, password: string): Promise<boolean> => {
+  signIn = (email: string, password: string): Promise<boolean> =>
+    this.authenticate(async () => ({ path: '/auth/login', body: { email: email.trim(), password } }));
+
+  signInGoogle = (chooseToken: () => Promise<string | null>): Promise<boolean> =>
+    this.authenticate(async () => {
+      const token = await chooseToken();
+      return token ? { path: '/auth/google', body: { id_token: token } } : null;
+    });
+
+  private async authenticate(prepare: () => Promise<{ path: string; body: unknown } | null>): Promise<boolean> {
     if (this.snapshot.recovery === 'clear') return false;
     const revision = this.begin();
     this.token = null;
     this.publish({ status: 'signedOut', user: null, pending: true, error: null, notice: null });
     try {
-      const result = await this.api.request<{ access_token?: unknown }>('/auth/login', {
-        method: 'POST', body: { email: email.trim(), password }, auth: false, signal: this.authRequest?.signal,
+      const request = await prepare();
+      if (revision !== this.revision) return false;
+      if (!request) {
+        this.publish({ status: 'signedOut', user: null, pending: false, error: null, notice: null });
+        return false;
+      }
+      const result = await this.api.request<{ access_token?: unknown }>(request.path, {
+        method: 'POST', body: request.body, auth: false, signal: this.authRequest?.signal,
       });
       if (revision !== this.revision) return false;
       if (typeof result?.access_token !== 'string' || !result.access_token) {

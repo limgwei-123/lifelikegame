@@ -7,11 +7,14 @@ import { Brand, Button, Field, Icon, Message } from '../../components/ui';
 import { JourneyArt } from '../../components/JourneyArt';
 import { useSession } from '../../session/SessionProvider';
 import { useTheme } from '../../theme/ThemeProvider';
+import { GoogleButton } from './GoogleButton';
+import { requestGoogleToken } from './google';
 
 export function AuthScreen({ register = false }: { register?: boolean }) {
   useLocale();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const wide = width >= 900;
+  const compact = !wide && height < 800;
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { controller, pending, error, notice } = useSession();
@@ -45,7 +48,7 @@ export function AuthScreen({ register = false }: { register?: boolean }) {
   return <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }}
     behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[auth.scroll,
-      { paddingTop: Math.max(32, insets.top + 20), paddingBottom: Math.max(28, insets.bottom + 20) }]}>
+      { paddingTop: Math.max(compact ? 12 : 32, insets.top + (compact ? 8 : 20)), paddingBottom: Math.max(compact ? 12 : 28, insets.bottom + (compact ? 8 : 20)) }]}>
       <View style={[auth.layout, wide && auth.wide]}>
         {wide && <View style={auth.story}>
           <Brand large />
@@ -53,44 +56,50 @@ export function AuthScreen({ register = false }: { register?: boolean }) {
           <Text style={[auth.storyTitle, { color: colors.text }]}>{t("把每次行动，")}{ '\n' }{t("变成一点进步。")}</Text>
           <Text style={[auth.storyBody, { color: colors.muted }]}>{t("你的目标，你的冒险。")}</Text>
         </View>}
-        <View style={[auth.form, { backgroundColor: colors.surface, borderColor: colors.border }, !wide && auth.phoneForm]}>
-          {!wide && <View style={{ marginBottom: 31 }}><Brand large /></View>}
-          <View style={[auth.eyebrow, { backgroundColor: colors.accentSoft }]}>
+        <View style={[auth.form, { backgroundColor: colors.surface, borderColor: colors.border }, !wide && auth.phoneForm, compact && { padding: 20, gap: 10 }]}>
+          {!wide && <View style={{ marginBottom: compact ? 0 : 16 }}><Brand large={!compact} /></View>}
+          {!compact && <View style={[auth.eyebrow, { backgroundColor: colors.accentSoft }]}>
             <Icon name={register ? 'flag' : 'sun'} size={15} color={colors.accent} />
             <Text style={{ color: colors.accent, fontSize: 12, fontWeight: '600' }}>{register ? t("新的开始") : t("继续你的旅程")}</Text>
-          </View>
-          <Text accessibilityRole="header" style={[auth.title, { color: colors.text }]}>{register ? t("创建你的账号") : t("欢迎回来")}</Text>
-          <Text style={[auth.subtitle, { color: colors.muted }]}>{register ? t("从今天开始，记录每一点进步。") : t("登录后，继续自己的冒险。")}</Text>
-          <View style={auth.fields}>
-            <Field label={t("邮箱")} icon="mail" value={email} onChangeText={setEmail} placeholder="you@example.com"
+          </View>}
+          <Text accessibilityRole="header" style={[auth.title, compact && { fontSize: 24 }, { color: colors.text }]}>{register ? t("创建你的账号") : t("欢迎回来")}</Text>
+          {!compact && <Text style={[auth.subtitle, { color: colors.muted }]}>{register ? t("从今天开始，记录每一点进步。") : t("登录后，继续自己的冒险。")}</Text>}
+          <Message text={validation ?? error} />
+          {!register && <Message text={notice} success={notice === '注册成功，请登录。'} />}
+          <View style={[auth.fields, compact && { gap: 10, marginTop: 0, marginBottom: 0 }]}>
+            <Field compact={compact} label={t("邮箱")} icon="mail" value={email} onChangeText={setEmail} placeholder="you@example.com"
               keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
               textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} editable={!pending} />
-            <Field label={t("密码")} icon="lock" secret value={password} onChangeText={setPassword}
+            <Field compact={compact} label={t("密码")} icon="lock" secret value={password} onChangeText={setPassword}
               placeholder={register ? t("至少 8 个字符") : t("请输入密码")} inputRef={passwordRef}
               autoCapitalize="none" autoCorrect={false} autoComplete={register ? 'new-password' : 'current-password'}
               textContentType={register ? 'newPassword' : 'password'} returnKeyType={register ? 'next' : 'go'}
               onSubmitEditing={() => { if (register) confirmRef.current?.focus(); else void submit(); }} editable={!pending} />
-            {register && <Field label={t("确认密码")} icon="shield" secret value={confirm} onChangeText={setConfirm}
+            {register && <Field compact={compact} label={t("确认密码")} icon="shield" secret value={confirm} onChangeText={setConfirm}
               placeholder={t("再输入一次密码")} inputRef={confirmRef} autoCapitalize="none" autoCorrect={false}
               autoComplete="new-password" textContentType="newPassword" returnKeyType="go"
               onSubmitEditing={() => { void submit(); }} editable={!pending} />}
           </View>
-          <Message text={validation ?? error} />
           {!register && <Link href="/forgot-password" asChild>
-            <Pressable accessibilityRole="link" disabled={pending} style={StyleSheet.flatten([auth.link, { alignSelf: 'flex-end' }])}>
+            <Pressable accessibilityRole="link" disabled={pending} style={StyleSheet.flatten([auth.link, { alignSelf: 'flex-end' }, compact && { paddingVertical: 6 }])}>
               <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>{t('忘记密码？')}</Text>
             </Pressable>
           </Link>}
-          {!register && <Message text={notice} success />}
-          <Button title={register ? t("创建账号") : t("登录")} icon="arrow-right" busy={pending} onPress={() => { void submit(); }} />
+          <Button compact={compact} title={register ? t("创建账号") : t("登录")} icon="arrow-right" busy={pending} onPress={() => { void submit(); }} />
           <View style={auth.switcher}>
             <Text style={{ color: colors.muted, fontSize: 13 }}>{register ? t("已经有账号？") : t("还没有账号？")}</Text>
             <Link href={register ? '/login' : '/register'} replace asChild>
-              <Pressable accessibilityRole="link" disabled={pending} style={auth.link}>
+              <Pressable accessibilityRole="link" disabled={pending} style={StyleSheet.flatten([auth.link, compact && { paddingVertical: 8 }])}>
                 <Text style={{ color: colors.accent, fontWeight: '700', fontSize: 13 }}>{register ? t("返回登录") : t("创建账号")}</Text>
               </Pressable>
             </Link>
           </View>
+          <GoogleButton iconOnly disabled={pending} onPress={() => {
+            if (submitting.current || pending) return;
+            setValidation(null); setPassword(''); setConfirm('');
+            submitting.current = true;
+            void controller.signInGoogle(requestGoogleToken).finally(() => { submitting.current = false; });
+          }} />
         </View>
       </View>
     </ScrollView>
