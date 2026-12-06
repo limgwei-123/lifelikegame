@@ -12,12 +12,17 @@ if TYPE_CHECKING:
 class User(Base):
   __tablename__ = "users"
   __table_args__ = (CheckConstraint('auth_version >= 0', name='ck_users_auth_version_nonnegative'),
-    CheckConstraint("language IN ('system', 'zh-CN', 'en')", name='ck_users_language_supported'))
+    CheckConstraint("language IN ('system', 'zh-CN', 'en')", name='ck_users_language_supported'),
+    CheckConstraint('password_reset_attempts BETWEEN 0 AND 5', name='ck_users_password_reset_attempts'))
 
   display_name: Mapped[str | None] = mapped_column(String(30), nullable=True)
   avatar_key: Mapped[str] = mapped_column(String(20), default='leaf', server_default='leaf', nullable=False)
   auth_version: Mapped[int] = mapped_column(Integer, default=0, server_default='0', nullable=False)
   language: Mapped[str] = mapped_column(String(10), default='system', server_default='system', nullable=False)
+  password_reset_digest: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+  password_reset_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+  password_reset_sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+  password_reset_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default='0')
 
   id: Mapped[uuid.UUID] = mapped_column(
     UUID(as_uuid=True),

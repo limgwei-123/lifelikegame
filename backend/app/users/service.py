@@ -35,6 +35,9 @@ class UserService:
   def update_password(self, user: User, password_hash: str) -> None:
     user.password_hash = password_hash
     user.auth_version += 1
+    user.password_reset_digest = None
+    user.password_reset_expires_at = None
+    user.password_reset_attempts = 0
     self.user_repo.update(user)
 
   def update_user_point(self, user_id,delta):

@@ -75,6 +75,16 @@ def limit_signup(request: Request, limiter: RequestRateLimiter = Depends(get_req
     limiter.check("signup", host, RateLimitItemPerHour(get_settings().signup_requests_per_hour))
 
 
+def limit_recovery(request: Request, limiter: RequestRateLimiter = Depends(get_request_limiter)) -> None:
+    host = request.client.host if request.client else 'unknown'
+    limiter.check('password-recovery', host, RateLimitItemPerHour(10))
+
+
+def limit_reset(request: Request, limiter: RequestRateLimiter = Depends(get_request_limiter)) -> None:
+    host = request.client.host if request.client else 'unknown'
+    limiter.check('password-reset', host, RateLimitItemPerMinute(10))
+
+
 def require_ai_request(
     current_user: User = Depends(get_current_user),
     limiter: RequestRateLimiter = Depends(get_request_limiter),

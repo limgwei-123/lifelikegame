@@ -76,6 +76,11 @@ export function AuthScreen({ register = false }: { register?: boolean }) {
               onSubmitEditing={() => { void submit(); }} editable={!pending} />}
           </View>
           <Message text={validation ?? error} />
+          {!register && <Link href="/forgot-password" asChild>
+            <Pressable accessibilityRole="link" disabled={pending} style={StyleSheet.flatten([auth.link, { alignSelf: 'flex-end' }])}>
+              <Text style={{ color: colors.accent, fontSize: 13, fontWeight: '600' }}>{t('忘记密码？')}</Text>
+            </Pressable>
+          </Link>}
           {!register && <Message text={notice} success />}
           <Button title={register ? t("创建账号") : t("登录")} icon="arrow-right" busy={pending} onPress={() => { void submit(); }} />
           <View style={auth.switcher}>

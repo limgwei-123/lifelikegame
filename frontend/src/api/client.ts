@@ -18,6 +18,9 @@ export class ApiError extends Error {
 }
 
 function messageFor(status: number, code: string, authenticated: boolean, path: string, serverMessage?: unknown): string {
+  if (path === '/auth/verify-reset-code' && code === 'PASSWORD_RESET_INVALID') return '验证码不正确、已过期或尝试次数过多，请检查或重新发送。';
+  if (path === '/auth/reset-password' && code === 'PASSWORD_RESET_EXPIRED') return '验证已过期，请重新获取验证码。';
+  if (path === '/auth/forgot-password' && code === 'PASSWORD_RECOVERY_UNAVAILABLE') return '找回密码暂不可用，请联系管理员。';
   if (status === 401) return authenticated ? '登录已失效，请重新登录。' : '邮箱或密码不正确。';
   if (status === 403) return path === '/auth/change-password' ? '当前密码不正确。' : '暂时无法执行此操作。';
   const aiMessages: Record<string, string> = {

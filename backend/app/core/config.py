@@ -19,6 +19,23 @@ class Settings(BaseSettings):
 
     frontend_url: str | None = None
 
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_from: str | None = None
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_security: Literal['starttls', 'ssl', 'plain'] = 'starttls'
+
+    @model_validator(mode='after')
+    def validate_recovery(self):
+        if self.app_env == 'production' and self.smtp_host and self.smtp_security == 'plain':
+            raise ValueError('Production SMTP must use TLS')
+        if bool(self.smtp_username) != bool(self.smtp_password):
+            raise ValueError('SMTP_USERNAME and SMTP_PASSWORD must be configured together')
+        if self.smtp_from and ('\r' in self.smtp_from or '\n' in self.smtp_from):
+            raise ValueError('Invalid SMTP_FROM')
+        return self
+
     timezone: str = "Asia/Kuala_Lumpur"
     scheduler_enabled: bool = True
 

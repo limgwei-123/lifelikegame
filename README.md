@@ -204,6 +204,33 @@ reserved URL characters. Production requires at least 32 characters for
 `JWT_SECRET` and a single HTTPS `FRONTEND_URL`. Only that browser origin is
 allowed by CORS. AI calls additionally require valid `AI_API_KEY` and `AI_MODEL`.
 
+Email password recovery uses a six-digit code entered inside the app. Configure
+`SMTP_HOST`, `SMTP_FROM`, and the provider's `SMTP_USERNAME`/`SMTP_PASSWORD` on
+the backend. Use `SMTP_SECURITY=starttls` with port 587, or `ssl` with the
+provider's TLS port (commonly 465). Production SMTP requires TLS. Credentials
+must never be bundled into the app or committed. Missing SMTP configuration
+returns the same unavailable response for every email address.
+
+The login page has a **Forgot password?** entry. Enter the registered email,
+check the inbox and spam folder, then enter the code on its own screen. Only
+after successful server verification does the app show the new-password screen. No web reset page, domain or deep link is required. `PASSWORD_RESET_URL`
+is obsolete and ignored. Codes expire after 10 minutes, allow at most five
+incorrect attempts, and can be used once. Verification issues an account-bound,
+one-use reset authorization valid for five minutes, kept only in app memory.
+Resending or changing the password revokes that authorization. A resend after 60 seconds replaces
+the previous code. Cooldown and failed attempts are enforced in the database,
+including across worker restarts and simultaneous requests. Requesting a code
+does not end sessions; successfully resetting a password revokes them all.
+
+Requests are additionally limited to 10 per IP per hour, with a silent
+per-address minute limit; reset attempts are limited to 10 per IP per minute.
+These IP limits follow the existing single-process limiter, so additional
+workers would need shared IP rate-limit storage. SMTP sends only after commit.
+Delivery failures are logged without addresses, codes or credentials; there is
+no retry queue. Users can resend after the cooldown. Never enable SMTP protocol
+debugging in production. Upgrade through the new migration to invalidate old
+web links and add the persistent failed-attempt counter.
+
 After separately approving migration of the production database, run:
 
 ```bash

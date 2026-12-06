@@ -64,7 +64,7 @@ def test_account_upgrade_preserves_user_password_points_and_progress_and_default
             connection.execute(sa.text('UPDATE users SET auth_version=-1'))
     command.downgrade(config, PREVIOUS)
     assert rows(engine, 'users') == before and rows(engine, 'task_completions') == history
-    assert ScriptDirectory(str(BACKEND / 'alembic')).get_heads() == ['b8d0f3a5c721']
+    assert ScriptDirectory(str(BACKEND / 'alembic')).get_heads() == ['e1a3c6d8f054']
 
 
 @pytest.mark.parametrize('field,value', [('display_name', 'Player'), ('avatar_key', 'sun'), ('auth_version', 1)])
@@ -121,3 +121,57 @@ def test_language_migration_preserves_users_and_refuses_losing_saved_preference(
     command.downgrade(config, REVISION)
     assert rows(engine, 'users') == before
     assert rows(engine, 'task_completions') == history
+
+
+def test_recovery_migration_preserves_existing_accounts_and_history(account_database):
+    engine, config, user_id = account_database
+    command.upgrade(config, 'b8d0f3a5c721')
+    before, history = rows(engine, 'users'), rows(engine, 'task_completions')
+    command.upgrade(config, 'head')
+    upgraded = rows(engine, 'users')[0]
+    assert {key: upgraded[key] for key in before[0]} == before[0]
+    assert upgraded['password_reset_digest'] is None
+    assert upgraded['password_reset_expires_at'] is None
+    assert rows(engine, 'task_completions') == history
+    command.downgrade(config, 'b8d0f3a5c721')
+    assert rows(engine, 'users') == before
+    assert rows(engine, 'task_completions') == history
+
+
+def test_code_migration_revokes_old_links_and_preserves_account_data(account_database):
+    engine, config, user_id = account_database
+    command.upgrade(config, 'c9e1a4b6d832')
+    with engine.begin() as connection:
+        connection.execute(sa.text("UPDATE users SET password_reset_digest=:digest, password_reset_expires_at=:expiry"),
+                           {'digest': 'a' * 64, 'expiry': datetime(2030, 1, 1, tzinfo=timezone.utc)})
+    before = rows(engine, 'users')[0]
+    history = rows(engine, 'task_completions')
+    command.upgrade(config, 'head')
+    upgraded = rows(engine, 'users')[0]
+    for key, value in before.items():
+        if key not in ('password_reset_digest', 'password_reset_expires_at'):
+            assert upgraded[key] == value
+    assert upgraded['password_reset_attempts'] == 0
+    assert upgraded['password_reset_digest'] is None
+    assert upgraded['password_reset_expires_at'] is None
+    assert rows(engine, 'task_completions') == history
+    with pytest.raises(sa.exc.IntegrityError):
+        with engine.begin() as connection:
+            connection.execute(sa.text('UPDATE users SET password_reset_attempts=6'))
+
+
+def test_cooldown_migration_backfills_existing_code_and_preserves_attempts(account_database):
+    from datetime import timedelta
+    engine, config, user_id = account_database
+    command.upgrade(config, 'd0f2b5c7e943')
+    expires = datetime(2030, 1, 1, tzinfo=timezone.utc)
+    with engine.begin() as connection:
+        connection.execute(sa.text('UPDATE users SET password_reset_digest=:digest, password_reset_expires_at=:expires, password_reset_attempts=4'),
+                           {'digest': 'b' * 64, 'expires': expires})
+    before = rows(engine, 'users')[0]
+    command.upgrade(config, 'head')
+    upgraded = rows(engine, 'users')[0]
+    assert {key: upgraded[key] for key in before} == before
+    assert upgraded['password_reset_sent_at'] == expires - timedelta(minutes=10)
+    command.downgrade(config, 'd0f2b5c7e943')
+    assert rows(engine, 'users')[0] == before
