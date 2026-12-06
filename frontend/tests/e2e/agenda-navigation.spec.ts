@@ -1,0 +1,47 @@
+import { expect, test } from '@playwright/test';
+import { skipFirstTutorial } from './tutorial-helper';
+import { addDays, shiftMonth, monthLabel } from '../../src/features/tasks/dates';
+import { languageState } from '../../src/i18n/store';
+
+test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires isolated disposable API');
+test('week and month browsing retain selected date and tasks until a date is clicked', async ({page,request}) => {
+  languageState.setPreference('zh-CN');
+  const api=process.env.E2E_API_URL || 'http://127.0.0.1:8001';
+  const email=`agenda-navigation-${Date.now()}@example.com`, password='Review-only-Password2026!';
+  expect((await request.post(`${api}/auth/signup`,{data:{email,password}})).status()).toBe(201);
+  await page.goto('/login');
+  await page.getByLabel('邮箱',{exact:true}).fill(email);
+  await page.getByLabel('密码',{exact:true}).fill(password);
+  await page.getByRole('button',{name:'登录',exact:true}).click();
+  await skipFirstTutorial(page);
+  await page.getByRole('tab',{name:'待办',exact:true}).click();
+  const agenda=page.getByTestId('page-待办');
+  await expect(agenda.getByRole('button',{name:'添加任务',exact:true})).toBeEnabled();
+  const selected=agenda.locator('button[aria-pressed="true"]').first();
+  const date=(await selected.getAttribute('aria-label'))!;
+  const reads: string[]=[];
+  page.on('request',r=>{ if(r.url().includes('/task_instances')) reads.push(r.url()); });
+  await agenda.getByRole('button',{name:'下一周',exact:true}).click();
+  await expect(agenda.getByRole('button',{name:addDays(date,7),exact:true})).toHaveAttribute('aria-pressed','false');
+  await agenda.getByRole('button',{name:'上一周',exact:true}).click();
+  await expect(agenda.getByRole('button',{name:date,exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(reads).toEqual([]);
+  await agenda.getByRole('button',{name:'展开或收起月历',exact:true}).click();
+  await agenda.getByRole('button',{name:'下个月',exact:true}).click();
+  await expect(agenda.getByRole('button',{name:'展开或收起月历',exact:true})).toContainText(monthLabel(shiftMonth(date,1)));
+  await agenda.getByRole('button',{name:'上个月',exact:true}).click();
+  await expect(agenda.getByRole('button',{name:date,exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(reads).toEqual([]);
+  await agenda.getByRole('button',{name:'下个月',exact:true}).click();
+  const next=shiftMonth(date,1);
+  await agenda.getByRole('button',{name:next,exact:true}).click();
+  await expect(agenda.getByRole('button',{name:'添加任务',exact:true})).toBeEnabled();
+  await expect(agenda.getByRole('button',{name:next,exact:true})).toHaveAttribute('aria-pressed','true');
+  expect(reads.length).toBeGreaterThan(0);
+  // Today must restore the calendar even if today's value is already selected.
+  await agenda.getByRole('button',{name:'回到今天',exact:true}).click();
+  await expect(agenda.getByRole('button',{name:date,exact:true})).toHaveAttribute('aria-pressed','true');
+  await agenda.getByRole('button',{name:'下一周',exact:true}).click();
+  await agenda.getByRole('button',{name:'回到今天',exact:true}).click();
+  await expect(agenda.getByRole('button',{name:date,exact:true})).toHaveAttribute('aria-pressed','true');
+});
