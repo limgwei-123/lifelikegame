@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect } from '@playwright/test';
 
@@ -6,13 +7,13 @@ test('real profile, timezone, device appearance and password revocation', async 
   test.setTimeout(120_000);
   const api = process.env.E2E_API_URL || 'http://localhost:8001';
   const email = `account-${Date.now()}@example.com`, password = 'Review-only-Password2026!', nextPassword = 'Updated-only-Password2026!';
-  expect((await request.post(`${api}/auth/signup`, { data: { email, password } })).status()).toBe(201);
+  expect((await request.post(`${api}/auth/signup`, { data: { username: signupUsername(email), email, password } })).status()).toBe(201);
   const auth = await request.post(`${api}/auth/login`, { data: { email, password } }); expect(auth.ok()).toBeTruthy();
   const oldHeaders = { Authorization: `Bearer ${(await auth.json()).access_token}` };
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/login');
-  await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByLabel('用户名或邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page);
   await page.getByRole('tab', { name: '我的', exact: true }).click();

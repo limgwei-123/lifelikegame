@@ -128,7 +128,7 @@ test('storage write failures never report login or logout success', async () => 
 test('registration does not log in or persist the password', async () => {
   const store = storage();
   const session = new SessionController(store, 'https://api.example.test', async () => json(user, 201));
-  assert.equal(await session.signUp(user.email, 'password123'), true);
+  assert.equal(await session.signUp('player_1', user.email, 'password123'), true);
   assert.equal(session.getSnapshot().status, 'signedOut');
   assert.equal(store.value, null);
 });

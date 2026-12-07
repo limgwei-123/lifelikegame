@@ -113,7 +113,7 @@ def smoke(image):
             _, _, headers = request("GET", "/health", headers={"Origin": origin})
             assert (headers.get("Access-Control-Allow-Origin") == origin) == allowed
 
-        credentials = {"email": "smoke@example.com", "password": "smoke-password-123"}
+        credentials = {"username": "smoke_player", "email": "smoke@example.com", "password": "smoke-password-123"}
         expect("POST", "/auth/signup", credentials, status=201)
         token = expect("POST", "/auth/login", credentials)["access_token"]
         headers = {"Authorization": "Bearer " + token}
@@ -131,7 +131,7 @@ def smoke(image):
         expect("POST", f"/workflows/rewards/{reward['id']}/redeem", headers=headers)
         assert expect("GET", "/point_ledgers/balance", headers=headers)["balance"] == 7
         assert expect("GET", "/point_ledgers/reconciliation", headers=headers)["is_consistent"] is True
-        other = {"email": "other-smoke@example.com", "password": "smoke-password-123"}
+        other = {"username": "other_smoke_player", "email": "other-smoke@example.com", "password": "smoke-password-123"}
         expect("POST", "/auth/signup", other, status=201)
         other_token = expect("POST", "/auth/login", other)["access_token"]
         assert request("GET", f"/goals/{goal['id']}", headers={"Authorization": "Bearer " + other_token})[0] in (403, 404)

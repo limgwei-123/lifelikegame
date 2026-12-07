@@ -71,3 +71,28 @@ test('task conflicts use task feedback while duplicate signup keeps the email-sp
   await assert.rejects(api.request('/task_instances/1/complete'), error => error instanceof ApiError && !error.message.includes('邮箱') && error.message.includes('刷新'));
   await assert.rejects(api.request('/auth/signup', { auth: false }), error => error instanceof ApiError && error.message.includes('邮箱'));
 });
+
+test('account conflicts translate known backend messages without exposing raw responses', async () => {
+  const context={token:'app',revision:1};
+  for(const [path,message,expected] of [
+    ['/auth/signup','Username already registered','这个用户名已被使用，请选择其他用户名。'],
+    ['/auth/signup','Email or username already registered','这个邮箱或用户名已注册，请登录或换一个。'],
+    ['/auth/set-password','Username already registered','这个用户名已被使用，请选择其他用户名。'],
+    ['/auth/set-password','Password already set; use change password','此账号已有密码，请使用修改密码。'],
+  ]) {
+    const api=new ApiClient('https://api.test',()=>context,()=>{},async()=>new Response(JSON.stringify({code:'CONFLICT',message}),{status:409}));
+    await assert.rejects(api.request(path),error=>error instanceof ApiError && error.message===expected);
+  }
+});
+
+test('busy Google deletion gives localized retry guidance without expiring the app session', async () => {
+  let expired = 0;
+  const context = {token:'app', revision:1};
+  const api = new ApiClient('https://api.test', () => context, () => { expired++; }, async () =>
+    new Response(JSON.stringify({code:'CONFLICT',message:'Account is busy; try deleting again'}), {status:409}));
+  await assert.rejects(api.request('/auth/google/delete-account', {method:'POST',body:{id_token:'fresh-token'}}),
+    error => error instanceof ApiError && error.message === '账号正在更新，请稍后重试删除。');
+  assert.equal(expired, 0);
+  await assert.rejects(api.request('/auth/signup', {auth:false}),
+    error => error instanceof ApiError && error.message !== '账号正在更新，请稍后重试删除。');
+});

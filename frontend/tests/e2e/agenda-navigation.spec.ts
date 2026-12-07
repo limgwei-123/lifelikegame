@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { expect, test } from '@playwright/test';
 import { skipFirstTutorial } from './tutorial-helper';
 import { addDays, shiftMonth, monthLabel } from '../../src/features/tasks/dates';
@@ -8,9 +9,9 @@ test('week and month browsing retain selected date and tasks until a date is cli
   languageState.setPreference('zh-CN');
   const api=process.env.E2E_API_URL || 'http://127.0.0.1:8001';
   const email=`agenda-navigation-${Date.now()}@example.com`, password='Review-only-Password2026!';
-  expect((await request.post(`${api}/auth/signup`,{data:{email,password}})).status()).toBe(201);
+  expect((await request.post(`${api}/auth/signup`,{data:{username:signupUsername(email),email,password}})).status()).toBe(201);
   await page.goto('/login');
-  await page.getByLabel('邮箱',{exact:true}).fill(email);
+  await page.getByLabel('用户名或邮箱',{exact:true}).fill(email);
   await page.getByLabel('密码',{exact:true}).fill(password);
   await page.getByRole('button',{name:'登录',exact:true}).click();
   await skipFirstTutorial(page);

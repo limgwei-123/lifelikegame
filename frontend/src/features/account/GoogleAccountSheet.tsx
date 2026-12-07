@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, Text, View } from 'react-native';
 import { ApiError } from '../../api/client';
@@ -8,12 +7,15 @@ import { Button, Icon, Message } from '../../components/ui';
 import { t, useLocale } from '../../i18n';
 import { useSession } from '../../session/SessionProvider';
 import { useTheme } from '../../theme/ThemeProvider';
+import { requestGoogleToken } from '../auth/google';
+import { CredentialSheet } from './CredentialSheet';
 import { useAuthMethods } from './useAuthMethods';
 
 export function GoogleAccountSheet({ onClose }: { onClose: () => void }) {
   useLocale();
   const { user, api, controller } = useSession(), { colors } = useTheme();
   const { methods, error: loadError, reload } = useAuthMethods();
+  const [stage, setStage] = useState<'choices' | 'credentials' | 'delete'>('choices');
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const submitting = useRef(false), request = useRef<AbortController | null>(null), mounted = useRef(true);
   useEffect(() => { Keyboard.dismiss(); mounted.current = true; return () => { mounted.current = false; request.current?.abort(); }; }, []);
@@ -33,12 +35,30 @@ export function GoogleAccountSheet({ onClose }: { onClose: () => void }) {
       if (mounted.current) setBusy(false);
     }
   };
-  const setPassword = () => { onClose(); router.push({ pathname: '/forgot-password', params: { email: user?.email } }); };
+  const deleteAccount = async () => {
+    if (submitting.current || stage !== 'delete' || !methods?.google_linked || methods.password_enabled) return;
+    const context = controller.captureAuth();
+    if (!context) return;
+    submitting.current = true; setBusy(true); setError(null); request.current = new AbortController();
+    try { await controller.deleteGoogleAccount(requestGoogleToken, request.current.signal); }
+    catch (cause) {
+      if (mounted.current && controller.isCurrent(context)) setError(cause instanceof ApiError ? cause.message : '请求未能完成，请稍后再试。');
+    } finally { submitting.current = false; if (mounted.current) setBusy(false); }
+  };
   const destructive = (label: string, action: () => void) => <Pressable accessibilityRole="button" accessibilityLabel={t(label)}
     accessibilityState={{ disabled: busy, busy }} disabled={busy} onPress={action}
     style={{ minHeight: 50, paddingHorizontal: 16, borderRadius: 14, backgroundColor: colors.dangerSoft, alignItems: 'center', justifyContent: 'center' }}>
     {busy ? <ActivityIndicator color={colors.danger} /> : <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 15 }}>{t(label)}</Text>}
   </Pressable>;
+  if (stage === 'credentials') return <CredentialSheet onClose={onClose} />;
+  if (stage === 'delete') return <Sheet center title="永久删除整个账号？" busy={busy} onClose={onClose}>
+    <Text selectable style={{ color: colors.muted, lineHeight: 22 }}>{user?.email}</Text>
+    <Text style={{ color: colors.danger, lineHeight: 23, fontWeight: '600' }}>{t('这会永久删除整个账号及其所有资料、目标、任务、奖励和进度，无法恢复。此操作不是解除 Google 绑定。')}</Text>
+    <Text style={{ color: colors.muted, lineHeight: 22 }}>{t('继续后，请重新选择此账号绑定的 Google 身份以确认删除。')}</Text>
+    <Message text={error} />
+    <Button secondary title={t('取消')} disabled={busy} onPress={() => { setStage('choices'); setError(null); }} />
+    {destructive('确认永久删除整个账号', () => { void deleteAccount(); })}
+  </Sheet>;
   return <Sheet center title={methods?.google_linked && methods.password_enabled ? '解除 Google 绑定？' : 'Google 账号'} busy={busy} onClose={onClose}>
     <Text selectable style={{ color: colors.muted, lineHeight: 22 }}>{user?.email}</Text>
     <Message text={error} />
@@ -52,8 +72,9 @@ export function GoogleAccountSheet({ onClose }: { onClose: () => void }) {
         <Icon name="check-circle" size={32} color={colors.accent} />
         <Text style={{ color: colors.text, fontSize: 18, fontWeight: '700' }}>{t('Google 账号已绑定')}</Text>
         <Text style={{ color: colors.muted, lineHeight: 23 }}>{t('下次可以使用 Google 登录，原有资料和进度会保留。')}</Text>
-        <Text style={{ color: colors.muted, lineHeight: 23 }}>{t('解除绑定前，请先设置密码，避免无法登录。')}</Text>
-        <Button title={t('设置密码')} onPress={setPassword} />
+        <Text style={{ color: colors.muted, lineHeight: 23 }}>{t('你可以为此账号创建登录账号，保留所有资料；或永久删除整个账号及其全部资料。')}</Text>
+        <Button title={t('创建登录账号')} onPress={() => setStage('credentials')} />
+        {destructive('永久删除账号', () => { setError(null); setStage('delete'); })}
       </View> : <>
         <Button secondary title={t('关闭')} onPress={onClose} />
       </>}

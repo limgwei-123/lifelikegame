@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
@@ -8,7 +9,7 @@ test('AI review: follow-up, edited saved revision, real confirmation and uncerta
   test.setTimeout(150_000);
   const api = process.env.E2E_API_URL || 'http://localhost:8001';
   const email = `ai-browser-${Date.now()}@example.com`, password = 'Review-only-Password2026!';
-  expect((await request.post(`${api}/auth/signup`, { data: { email, password } })).status()).toBe(201);
+  expect((await request.post(`${api}/auth/signup`, { data: { username: signupUsername(email), email, password } })).status()).toBe(201);
   const login = await request.post(`${api}/auth/login`, { data: { email, password } }); expect(login.ok()).toBeTruthy();
   const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
   const get = async (path: string) => { const r = await request.get(api + path, { headers }); expect(r.ok()).toBeTruthy(); return r.json(); };
@@ -36,7 +37,7 @@ test('AI review: follow-up, edited saved revision, real confirmation and uncerta
     return route.fulfill({ json: { status: 'plan_ready', message: '先从两个小任务开始。', questions: [], plan: saved.plan, draft_id: saved.draft_id,
       conversation_history: [...body.conversation_history, { role: 'user', content: body.user_prompt }, { role: 'assistant', content: '计划已准备好' }] } });
   });
-  await page.goto('/login'); await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.goto('/login'); await page.getByLabel('用户名或邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page);
   await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();

@@ -23,7 +23,8 @@ def http_client(client):
 
 @pytest.fixture
 def account(client, db):
-    credentials = {"email": f"account-{uuid4()}@example.com", "password": "old-password-123"}
+    credentials = {"email": f"account-{uuid4()}@example.com", "password": "old-password-123",
+                   "username": "account_" + uuid4().hex[:22]}
     signed = client.post('/auth/signup', json=credentials)
     assert signed.status_code == 201
     user_id = UUID(signed.json()['id'])
@@ -51,7 +52,7 @@ def test_profile_update_persists_without_changing_identity_or_points(client, db,
     assert response.status_code == 200, response.text
     result = response.json()
     assert result['display_name'] == '小冒险家' and result['avatar_key'] == 'sun' and result['timezone'] == 'UTC'
-    for field in ('id', 'email', 'current_value'):
+    for field in ('id', 'email', 'username', 'current_value'):
         assert result[field] == before[field]
     assert not {'password_hash', 'auth_version'} & result.keys()
     with Session(db.get_bind()) as reader:

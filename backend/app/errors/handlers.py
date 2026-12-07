@@ -10,7 +10,7 @@ from app.core.rate_limiting import RequestRateLimitedError
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     async def validation_handler(request: Request, exc: RequestValidationError):
-        if request.url.path.rstrip('/') in ('/auth/change-password', '/auth/reset-password', '/auth/verify-reset-code', '/auth/forgot-password', '/auth/google', '/auth/google/link'):
+        if request.url.path.rstrip('/') in ('/auth/signup', '/auth/login', '/auth/set-password', '/auth/change-password', '/auth/reset-password', '/auth/verify-reset-code', '/auth/forgot-password', '/auth/google', '/auth/google/link', '/auth/google/delete-account'):
             # Pydantic errors can contain the raw request even for SecretStr.
             return JSONResponse(status_code=422, content={'detail': [
                 {key: error[key] for key in ('type', 'loc', 'msg')} for error in exc.errors()

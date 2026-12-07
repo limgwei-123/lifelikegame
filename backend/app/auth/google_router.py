@@ -43,3 +43,10 @@ def google_unlink(user=Depends(require_google_link), service: GoogleAuthService 
 @router.get('/methods')
 def auth_methods(user=Depends(get_current_user), service: GoogleAuthService = Depends(get_google_service)):
     return service.methods(user)
+
+
+@router.post('/google/delete-account', status_code=204)
+def google_delete_account(payload: GoogleLoginRequest, user=Depends(require_google_link),
+                          service: GoogleAuthService = Depends(get_google_service)):
+    service.delete_passwordless_account(user.id, user.auth_version, payload.id_token.get_secret_value())
+    return Response(status_code=204)

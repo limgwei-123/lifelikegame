@@ -2,14 +2,30 @@ from pydantic import BaseModel, EmailStr, Field, ConfigDict, SecretStr, field_va
 import uuid
 from typing import Literal
 import re
+from app.auth.usernames import Username
 
 class SignupRequest(BaseModel):
+  username: Username
   email: EmailStr
   password: str
 
 class LoginRequest(BaseModel):
-  email: EmailStr
+  # Wire-compatible with old clients; accepts email or username.
+  email: str = Field(min_length=1, max_length=255)
   password: str
+
+
+class SetPasswordRequest(BaseModel):
+  model_config = ConfigDict(extra='forbid')
+  username: Username
+  new_password: SecretStr = Field(min_length=8, max_length=128)
+
+  @field_validator('new_password')
+  @classmethod
+  def nonblank_password(cls, value):
+    if not value.get_secret_value().strip():
+      raise ValueError('Password must not be blank')
+    return value
 
 class TokenResponse(BaseModel):
   model_config = ConfigDict(from_attributes=True)

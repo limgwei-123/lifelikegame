@@ -27,3 +27,11 @@ export function passwordErrors(current: string, next: string, confirm: string) {
   if (next !== confirm) fields.confirm = '两次输入的新密码不一致。';
   return fields;
 }
+
+export function validUsername(username: string) {
+  return /^[A-Za-z0-9_]{3,30}$/.test(username.trim());
+}
+export function credentialErrors(username: string, next: string, confirm: string) {
+  const { current: _current, ...fields } = passwordErrors('', next, confirm);
+  return { ...(!validUsername(username) ? { username: '用户名需为 3–30 个英文字母、数字或下划线。' } : {}), ...fields };
+}

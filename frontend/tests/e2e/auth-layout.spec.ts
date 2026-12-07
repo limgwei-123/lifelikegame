@@ -1,4 +1,7 @@
+import { blockExternalApi } from './auth-helper';
 import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({page}) => { await blockExternalApi(page); });
 
 for (const size of [{width:320,height:640},{width:390,height:844}]) {
   test(`auth actions fit phone ${size.width}x${size.height} without scrolling`, async ({page}) => {
@@ -18,7 +21,7 @@ for (const size of [{width:320,height:640},{width:390,height:844}]) {
       await action.click();
       const alert = page.getByRole('alert');
       await expect(alert).toBeVisible();
-      const alertBox = await alert.boundingBox(), emailBox = await page.getByLabel('邮箱',{exact:true}).boundingBox();
+      const alertBox = await alert.boundingBox(), emailBox = await page.getByLabel(path === '/login' ? '用户名或邮箱' : '用户名',{exact:true}).boundingBox();
       expect(alertBox!.y + alertBox!.height).toBeLessThan(emailBox!.y);
       const googleBox = await page.getByRole('button',{name:'使用 Google 继续',exact:true}).boundingBox();
       expect(googleBox!.y + googleBox!.height).toBeLessThanOrEqual(size.height);

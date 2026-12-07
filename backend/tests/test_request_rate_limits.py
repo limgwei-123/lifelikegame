@@ -33,13 +33,18 @@ def test_login_blocks_after_ten_attempts_even_with_different_forwarded_ips(clien
 
 
 def test_signup_counts_duplicates_and_does_not_create_blocked_account(client, db):
-    payload = {"email": f"signup-limit-{uuid4()}@example.com", "password": "password123"}
+    payload = {"email": f"signup-limit-{uuid4()}@example.com", "password": "password123",
+               "username": "signup_" + uuid4().hex[:23]}
     blocked_email = f"blocked-{uuid4()}@example.com"
     try:
         assert client.post("/auth/signup", json=payload).status_code == 201
         for _ in range(9):
-            assert client.post("/auth/signup", json=payload).status_code == 409
-        response = client.post("/auth/signup", json={**payload, "email": blocked_email})
+            assert client.post("/auth/signup", json={
+                **payload, "username": "duplicate_" + uuid4().hex[:20],
+            }).status_code == 409
+        response = client.post("/auth/signup", json={
+            **payload, "email": blocked_email, "username": "blocked_" + uuid4().hex[:22],
+        })
         assert response.status_code == 429
         assert 1 <= int(response.headers["Retry-After"]) <= 3600
         assert db.scalar(select(User).where(User.email == blocked_email)) is None
@@ -154,7 +159,10 @@ def test_signup_limit_is_configurable_and_rejects_before_hashing(client, monkeyp
     assert client.post("/auth/signup", json={}).status_code == 422
     import app.auth.service as auth_service
     monkeypatch.setattr(auth_service, "hash_password", lambda *args: pytest.fail("Blocked before password hashing"))
-    response = client.post("/auth/signup", json={"email": f"blocked-{uuid4()}@example.com", "password": "password123"})
+    response = client.post("/auth/signup", json={
+        "email": f"blocked-{uuid4()}@example.com", "password": "password123",
+        "username": "blocked_" + uuid4().hex[:22],
+    })
     assert response.status_code == 429
 
 

@@ -190,7 +190,8 @@ def test_soft_deleted_instance_is_hidden_and_can_be_generated_again(
 
 
 def test_deleted_user_cannot_authenticate_and_email_stays_reserved(client, db):
-    credentials = {"email": f"deleted-{uuid4()}@example.com", "password": "password123"}
+    credentials = {"email": f"deleted-{uuid4()}@example.com", "password": "password123",
+                   "username": "deleted_" + uuid4().hex[:22]}
     assert client.post("/auth/signup", json=credentials).status_code == 201
     token = client.post("/auth/login", json=credentials).json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
@@ -202,7 +203,9 @@ def test_deleted_user_cannot_authenticate_and_email_stays_reserved(client, db):
     assert UserRepository(db).get_by_email(credentials["email"]) is None
     assert client.get("/users/me", headers=headers).status_code == 401
     assert client.post("/auth/login", json=credentials).status_code == 401
-    assert client.post("/auth/signup", json=credentials).status_code == 409
+    assert client.post("/auth/signup", json={
+        **credentials, "username": "reserved_" + uuid4().hex[:21],
+    }).status_code == 409
 
 
 def test_financial_queries_exclude_soft_deleted_rows(db, auth_user, redemption):

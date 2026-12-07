@@ -254,16 +254,20 @@ session and `{ "id_token": "..." }`. No repeat password is required. The Google 
 must match. Binding another user's Google identity or replacing an existing
 binding is rejected. There is no automatic merge. `DELETE /auth/google/link`
 unlinks the authenticated account idempotently, but refuses to remove the only
-login method: a Google-only account must first set a password through email-code
-recovery. Unlink retains existing app sessions and all user data. Ordinary and Google signup
+login method. A Google-only account can create a username and password while
+signed in using `POST /auth/set-password` with `{ "username": "player_name", "new_password": "..." }`.
+Unlink retains existing app sessions and all user data. Ordinary and Google signup
 share the same per-email transaction lock and case-insensitive reservation
 check. Existing case-variant accounts are preserved, never automatically merged.
 
 `GET /auth/methods` requires a session and reports only `password_enabled` and
 `google_linked`. A passwordless account's password login returns the usual 401;
 change-password returns `PASSWORD_NOT_SET` (409). The existing email recovery
-flow can set its first password and revoke old sessions, preserving its Google
-binding and app data. Google login shares the password-login IP limit; binding
+flow remains available to recover an existing password. Google-only users first
+sign in with Google and create username/password credentials; email recovery
+cannot bypass that setup. Initial credential setup revokes old sessions,
+preserving the Google binding and app data; it cannot replace an existing password.
+Google login shares the password-login IP limit; binding
 is limited to five attempts per signed-in user per minute.
 
 The Google identity migration preserves existing hashes, balances and progress.
@@ -277,9 +281,25 @@ Google HTTPS picture from verified identity claims is stored, separately from
 the app avatar. Older links show the Google icon until their next Google login.
 Migration `a3c5e7f901b2` adds this nullable cosmetic metadata without changing
 credentials or progress. Browser preview retains password login without loading
-native SDKs; the native account chooser requires the Android app. Google-only users can set a password
-through the existing email-code flow; a completed reset clears the revoked
-current session without clearing a newer login.
+native SDKs; the native account chooser requires the Android app.
+
+Google-only users enter the app without mandatory credentials. Tapping their Google
+photo offers creating login credentials or **permanently deleting their account**.
+Deletion requires explicit confirmation and a freshly supplied matching verified
+Google ID token at `POST /auth/google/delete-account`. The endpoint rejects
+password accounts, removes the user and all owned records in one transaction,
+and makes old app tokens unusable. Ordinary unlink never deletes account data.
+Successful setup/deletion clears only the captured current app session.
+
+Email signup requires `username`, `email`, and `password`. Usernames are normalized
+to lowercase and contain 3–30 ASCII letters, digits or underscores; they are
+unique independently of the optional display nickname. The existing login JSON
+field `email` accepts either username or email. Migration `b4d6f8a012c3` adds
+nullable unique usernames without renaming or removing existing users. Existing
+accounts without a username retain email login; Google-only accounts acquire
+their username when creating credentials. Downgrade refuses to discard assigned
+usernames. Older APKs must update before creating email accounts because signup
+now requires a username. No database reset is needed for this migration.
 See [Android setup and device acceptance](docs/GOOGLE_SIGN_IN_ANDROID.md).
 JS exports and backend tests do not prove native compilation or a real Google
 account login; a rebuilt APK and device acceptance remain required.

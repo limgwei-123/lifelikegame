@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { test, expect } from '@playwright/test';
 
 test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires an isolated disposable backend');
@@ -7,14 +8,14 @@ test('unsupported device language uses English, saves account language and prese
   test.setTimeout(180_000);
   const api = process.env.E2E_API_URL || 'http://localhost:8001';
   const email = `language-${Date.now()}@example.com`, password = 'Review-only-Password2026!';
-  expect((await request.post(`${api}/auth/signup`, { data: { email, password } })).status()).toBe(201);
+  expect((await request.post(`${api}/auth/signup`, { data: { username: signupUsername(email), email, password } })).status()).toBe(201);
   const auth = await request.post(`${api}/auth/login`, { data: { email, password } });
   const headers = { Authorization: `Bearer ${(await auth.json()).access_token}` };
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.goto('/login');
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Username or email', { exact: true }).fill(email);
   await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const tutorial = page.getByRole('dialog', { name: 'Tutorial', exact: true });
@@ -90,7 +91,7 @@ test('unsupported device language uses English, saves account language and prese
   const otherDevice = await browser.newContext({ locale: 'zh-CN' });
   const other = await otherDevice.newPage();
   await other.goto('/login');
-  await other.getByLabel('邮箱', { exact: true }).fill(email);
+  await other.getByLabel('用户名或邮箱', { exact: true }).fill(email);
   await other.getByLabel('密码', { exact: true }).fill(password);
   await other.getByRole('button', { name: '登录', exact: true }).click();
   await expect(other.locator('html')).toHaveAttribute('lang', 'en');

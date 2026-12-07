@@ -87,7 +87,8 @@ def test_two_sdk_retries_then_success_still_consume_one(db, ai_user_ids, sdk_tra
 
 
 def authenticate(client):
-    credentials = {"email": f"quota-{uuid4()}@example.com", "password": "password123"}
+    credentials = {"email": f"quota-{uuid4()}@example.com", "password": "password123",
+                   "username": "quota_" + uuid4().hex[:24]}
     assert client.post("/auth/signup", json=credentials).status_code in (200, 201)
     token = client.post("/auth/login", json=credentials).json()["access_token"]
     headers = {"Authorization": f"Bearer {token}"}

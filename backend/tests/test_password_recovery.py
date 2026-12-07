@@ -22,7 +22,9 @@ def recovery(client, monkeypatch):
     monkeypatch.setattr(recovery_mail, 'send_reset_email', lambda email, url, language: messages.append((email, url, language)))
     app.state.request_limiter.clear()
     email = f'recovery-{uuid4().hex}@example.com'
-    assert client.post('/auth/signup', json={'email': email, 'password': 'original-password'}).status_code == 201
+    assert client.post('/auth/signup', json={
+        'email': email, 'password': 'original-password', 'username': 'recovery_' + uuid4().hex[:21],
+    }).status_code == 201
     yield email, messages
     app.state.request_limiter.clear()
 

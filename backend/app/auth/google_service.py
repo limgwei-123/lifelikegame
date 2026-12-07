@@ -1,10 +1,10 @@
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from app.auth.errors import (GoogleAccountConflictError, GoogleEmailMismatchError,
                              GoogleInvalidTokenError, GoogleLinkRequiredError, PasswordNotSetError)
 from app.auth.google_provider import GoogleTokenVerifier, google_avatar_url
 from app.auth.google_repository import GoogleIdentityRepository
-from app.errors.exception import AuthenticationError
+from app.errors.exception import AuthenticationError, ConflictError, PermissionDeniedError
 from app.users.repository import UserRepository
 
 
@@ -90,3 +90,24 @@ class GoogleAuthService:
         return {'password_enabled': user.password_hash is not None,
                 'google_linked': identity is not None,
                 'google_avatar_url': google_avatar_url(identity.avatar_url) if identity else None}
+
+    def delete_passwordless_account(self, user_id, auth_version: int, token: str) -> None:
+        account = self.verifier.verify(token)
+        self.identities.lock_identity(account.subject, account.email)
+        try:
+            user = self.users.get_by_id_for_delete(user_id)
+        except OperationalError as error:
+            if getattr(error.orig, 'pgcode', None) != '55P03':
+                raise
+            # Busy accounts must retry explicitly; never wait into a creation/
+            # completion lock cycle or perform a partially completed deletion.
+            raise ConflictError('Account is busy; try deleting again') from None
+        if user is None or user.auth_version != auth_version:
+            raise AuthenticationError()
+        identity = self.identities.by_user(user.id)
+        if (identity is None or identity.subject != account.subject
+                or user.email.lower() != account.email.lower()):
+            raise PermissionDeniedError('Google identity must match the account being deleted')
+        if user.password_hash is not None:
+            raise ConflictError('Use Google unlink to preserve your password account')
+        self.users.delete_account(user)

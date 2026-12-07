@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect, type Page } from '@playwright/test';
 import { addDays, shiftMonth, weekday } from '../../src/features/tasks/dates';
@@ -9,7 +10,7 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
   test.setTimeout(180_000);
   const api = process.env.E2E_API_URL || 'http://localhost:8001';
   const email = 'tasks-browser@example.com', password = 'Review-only-Password2026!';
-  const signup = await request.post(`${api}/auth/signup`, { data: { email, password } });
+  const signup = await request.post(`${api}/auth/signup`, { data: { username: signupUsername(email), email, password } });
   expect([201, 409]).toContain(signup.status());
   const auth = await request.post(`${api}/auth/login`, { data: { email, password } });
   expect(auth.ok()).toBeTruthy();
@@ -31,7 +32,7 @@ test('real home workflow: todo, scoring snapshots, recurrence, dates, edits, pau
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/login');
-  await page.getByLabel('邮箱', { exact: true }).fill(email);
+  await page.getByLabel('用户名或邮箱', { exact: true }).fill(email);
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page);

@@ -7,6 +7,7 @@ import { Brand, Button, Field, Icon, Message } from '../../components/ui';
 import { JourneyArt } from '../../components/JourneyArt';
 import { useSession } from '../../session/SessionProvider';
 import { useTheme } from '../../theme/ThemeProvider';
+import { validUsername } from '../account/model';
 import { GoogleButton } from './GoogleButton';
 import { requestGoogleToken } from './google';
 
@@ -14,22 +15,26 @@ export function AuthScreen({ register = false }: { register?: boolean }) {
   useLocale();
   const { width, height } = useWindowDimensions();
   const wide = width >= 900;
-  const compact = !wide && height < 800;
+  const compact = !wide && (height < 800 || register);
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const { controller, pending, error, notice } = useSession();
   const params = useLocalSearchParams<{ email?: string }>();
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState(params.email ?? '');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [validation, setValidation] = useState<string | null>(null);
+  const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null), confirmRef = useRef<ComponentRef<typeof TextInput>>(null);
   const submitting = useRef(false), mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const submit = async () => {
     if (submitting.current || pending) return;
     setValidation(null);
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setValidation(t("请输入有效的邮箱地址。")); return; }
+    if (register && !validUsername(username)) { setValidation(t("用户名需为 3–30 个英文字母、数字或下划线。")); return; }
+    if (register && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setValidation(t("请输入有效的邮箱地址。")); return; }
+    if (!register && !email.trim()) { setValidation(t("请输入用户名或邮箱。")); return; }
     if (!password) { setValidation(t("请输入密码。")); return; }
     if (register && (password.length < 8 || password.length > 128 || !password.trim())) {
       setValidation(t("请使用 8–128 个字符的密码。")); return;
@@ -38,7 +43,7 @@ export function AuthScreen({ register = false }: { register?: boolean }) {
     submitting.current = true;
     try {
       if (register) {
-        if (await controller.signUp(email, password) && mounted.current) {
+        if (await controller.signUp(username, email, password) && mounted.current) {
           setPassword(''); setConfirm('');
           router.replace({ pathname: '/login', params: { email: email.trim() } });
         }
@@ -56,7 +61,7 @@ export function AuthScreen({ register = false }: { register?: boolean }) {
           <Text style={[auth.storyTitle, { color: colors.text }]}>{t("把每次行动，")}{ '\n' }{t("变成一点进步。")}</Text>
           <Text style={[auth.storyBody, { color: colors.muted }]}>{t("你的目标，你的冒险。")}</Text>
         </View>}
-        <View style={[auth.form, { backgroundColor: colors.surface, borderColor: colors.border }, !wide && auth.phoneForm, compact && { padding: 20, gap: 10 }]}>
+        <View style={[auth.form, { backgroundColor: colors.surface, borderColor: colors.border }, !wide && auth.phoneForm, compact && { padding: 16, gap: 6 }]}>
           {!wide && <View style={{ marginBottom: compact ? 0 : 16 }}><Brand large={!compact} /></View>}
           {!compact && <View style={[auth.eyebrow, { backgroundColor: colors.accentSoft }]}>
             <Icon name={register ? 'flag' : 'sun'} size={15} color={colors.accent} />
@@ -66,10 +71,14 @@ export function AuthScreen({ register = false }: { register?: boolean }) {
           {!compact && <Text style={[auth.subtitle, { color: colors.muted }]}>{register ? t("从今天开始，记录每一点进步。") : t("登录后，继续自己的冒险。")}</Text>}
           <Message text={validation ?? error} />
           {!register && <Message text={notice} success={notice === '注册成功，请登录。'} />}
-          <View style={[auth.fields, compact && { gap: 10, marginTop: 0, marginBottom: 0 }]}>
-            <Field compact={compact} label={t("邮箱")} icon="mail" value={email} onChangeText={setEmail} placeholder="you@example.com"
-              keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email"
-              textContentType="emailAddress" returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} editable={!pending} />
+          <View style={[auth.fields, compact && { gap: 8, marginTop: 0, marginBottom: 0 }]}>
+            {register && <Field compact={compact} label={t("用户名")} icon="user" value={username} onChangeText={setUsername}
+              placeholder={t("3–30 个英文字母、数字或下划线")} autoCapitalize="none" autoCorrect={false}
+              autoComplete="username-new" textContentType="username" maxLength={30} returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()} editable={!pending} />}
+            <Field compact={compact} inputRef={emailRef} label={register ? t("邮箱") : t("用户名或邮箱")} icon="mail" value={email} onChangeText={setEmail} placeholder="you@example.com"
+              keyboardType={register ? "email-address" : "default"} autoCapitalize="none" autoCorrect={false} autoComplete={register ? "email" : "username"}
+              textContentType={register ? "emailAddress" : "username"} returnKeyType="next" onSubmitEditing={() => passwordRef.current?.focus()} editable={!pending} />
             <Field compact={compact} label={t("密码")} icon="lock" secret value={password} onChangeText={setPassword}
               placeholder={register ? t("至少 8 个字符") : t("请输入密码")} inputRef={passwordRef}
               autoCapitalize="none" autoCorrect={false} autoComplete={register ? 'new-password' : 'current-password'}

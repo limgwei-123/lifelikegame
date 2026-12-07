@@ -11,6 +11,18 @@ class UserService:
   def get_user_by_email(self, email: str) -> User | None:
     return self.user_repo.get_by_email(email)
 
+  def get_user_by_login(self, identifier: str) -> User | None:
+    return self.user_repo.get_by_login(identifier)
+
+  def is_username_registered(self, username: str) -> bool:
+    return self.user_repo.username_registered(username)
+
+  def has_google_identity(self, user_id) -> bool:
+    return self.user_repo.has_google_identity(user_id)
+
+  def set_initial_credentials(self, user: User, username: str, password_hash: str) -> None:
+    self.user_repo.set_initial_credentials(user, username, password_hash)
+
   def is_email_registered(self, email: str) -> bool:
     return self.user_repo.is_email_registered(email)
 
@@ -47,9 +59,10 @@ class UserService:
     return self.user_repo.update_user_point(user_id=user_id, delta=delta)
 
 
-  def create_user(self,email: str, password_hash: str) -> User:
+  def create_user(self,email: str, password_hash: str, username: str | None = None) -> User:
     user = User(
       email = email,
-      password_hash = password_hash
+      password_hash = password_hash,
+      username=username,
     )
-    return self.user_repo.create(user)
+    return self.user_repo.create_with_username(user)

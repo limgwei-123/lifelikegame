@@ -11,6 +11,7 @@ export class SessionController {
   private readonly listeners = new Set<() => void>();
   private writes: Promise<void> = Promise.resolve();
   private authRequest?: AbortController;
+  private accountMutation = false;
   readonly api: ApiClient;
 
   constructor(private readonly store: TokenStore, baseUrl: string, fetcher: typeof fetch = fetch) {
@@ -121,12 +122,12 @@ export class SessionController {
     }
   };
 
-  signUp = async (email: string, password: string): Promise<boolean> => {
+  signUp = async (username: string, email: string, password: string): Promise<boolean> => {
     if (this.snapshot.recovery === 'clear') return false;
     const revision = this.begin();
     this.publish({ status: 'signedOut', user: null, pending: true, error: null, notice: null });
     try {
-      await this.api.request('/auth/signup', { method: 'POST', body: { email: email.trim(), password },
+      await this.api.request('/auth/signup', { method: 'POST', body: { username: username.trim().toLowerCase(), email: email.trim(), password },
         auth: false, signal: this.authRequest?.signal });
       if (revision !== this.revision) return false;
       this.publish({ status: 'signedOut', user: null, pending: false, error: null, notice: '注册成功，请登录。' });
@@ -137,6 +138,33 @@ export class SessionController {
       return false;
     }
   };
+
+  setInitialPassword = (username: string, password: string, signal?: AbortSignal) =>
+    this.completeAccountAction(async () => ({ path: '/auth/set-password',
+      body: { username: username.trim().toLowerCase(), new_password: password } }),
+    '登录账号已创建，请重新登录。你的资料和进度已保留。', signal);
+
+  deleteGoogleAccount = (chooseToken: () => Promise<string | null>, signal?: AbortSignal) =>
+    this.completeAccountAction(async () => {
+      const token = await chooseToken();
+      return token ? { path: '/auth/google/delete-account', body: { id_token: token } } : null;
+    }, '账号已永久删除。', signal);
+
+  private async completeAccountAction(prepare: () => Promise<{ path: string; body: unknown } | null>,
+    notice: string, signal?: AbortSignal): Promise<boolean> {
+    const context = this.captureAuth();
+    if (!context || this.accountMutation || signal?.aborted) return false;
+    this.accountMutation = true;
+    try {
+      const request = await prepare();
+      if (!request || signal?.aborted || !this.isCurrent(context)) return false;
+      await this.api.request(request.path, { method: 'POST', body: request.body, context, signal });
+      // An accepted mutation revokes this session even if cancellation arrives with its response.
+      if (!this.isCurrent(context)) return false;
+      await this.logout(notice);
+      return this.snapshot.status === 'signedOut';
+    } finally { this.accountMutation = false; }
+  }
 
   logout = async (notice: string | null = null) => {
     const revision = this.begin();

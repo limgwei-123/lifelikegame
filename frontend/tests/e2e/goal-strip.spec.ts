@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { test, expect } from '@playwright/test';
 import { skipFirstTutorial } from './tutorial-helper';
 
@@ -7,7 +8,7 @@ test('goal cards overflow horizontally, drag without selecting and still select 
   test.setTimeout(90_000);
   const api = process.env.E2E_API_URL || 'http://localhost:8001';
   const email = `goal-drag-${Date.now()}@example.com`, password = 'Review-only-Password2026!';
-  expect((await request.post(api + '/auth/signup', { data: { email, password } })).status()).toBe(201);
+  expect((await request.post(api + '/auth/signup', { data: { username: signupUsername(email), email, password } })).status()).toBe(201);
   const login = await request.post(api + '/auth/login', { data: { email, password } }); expect(login.ok()).toBeTruthy();
   const headers = { Authorization: `Bearer ${(await login.json()).access_token}` };
   const goals = [];
@@ -22,7 +23,7 @@ test('goal cards overflow horizontally, drag without selecting and still select 
   }
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/login'); await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.goto('/login'); await page.getByLabel('用户名或邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click(); await skipFirstTutorial(page);
   await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
   await expect(page.getByTestId('completion-count')).toHaveCount(0);

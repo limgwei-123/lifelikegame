@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { skipFirstTutorial } from './tutorial-helper';
 import { test, expect } from '@playwright/test';
 import type { Progress } from '../../src/api/tasks';
@@ -7,7 +8,7 @@ test('real boss hits, defeat, second round, reduced motion and account isolation
   test.setTimeout(240_000);
   const api = process.env.E2E_API_URL || 'http://localhost:8001';
   const email = `boss-${Date.now()}@example.com`, password = 'Review-only-Password2026!';
-  const signup = await request.post(`${api}/auth/signup`, { data: { email, password } });
+  const signup = await request.post(`${api}/auth/signup`, { data: { username: signupUsername(email), email, password } });
   expect(signup.status()).toBe(201);
   const auth = await request.post(`${api}/auth/login`, { data: { email, password } }); expect(auth.ok()).toBeTruthy();
   const headers = { Authorization: `Bearer ${(await auth.json()).access_token}` };
@@ -27,7 +28,7 @@ test('real boss hits, defeat, second round, reduced motion and account isolation
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/login');
-  await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByLabel('用户名或邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page);
   const ready = () => expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled();
@@ -86,11 +87,11 @@ test('real boss hits, defeat, second round, reduced motion and account isolation
   await expect(page.getByTestId('adventure-feedback')).toBeHidden();
   // Another actual player's session must start with its own zero progress.
   const other = `boss-other-${Date.now()}@example.com`;
-  expect((await request.post(`${api}/auth/signup`, { data: { email: other, password } })).status()).toBe(201);
+  expect((await request.post(`${api}/auth/signup`, { data: { username: signupUsername(other), email: other, password } })).status()).toBe(201);
   await page.getByRole('tab', { name: '我的', exact: true }).click();
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await page.getByRole('dialog', { name: '确定退出登录？', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
-  await page.getByLabel('邮箱', { exact: true }).fill(other); await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByLabel('用户名或邮箱', { exact: true }).fill(other); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await skipFirstTutorial(page); await ready();
   await expect(page.getByTestId('home-boss-hp')).toHaveText('2 / 2');

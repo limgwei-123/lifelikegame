@@ -9,6 +9,7 @@ class UserMeResponse(BaseModel):
 
   id: uuid.UUID
   email: EmailStr
+  username: str | None = None
   current_value: int
   display_name: str | None = None
   avatar_key: str = 'leaf'

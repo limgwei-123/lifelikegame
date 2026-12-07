@@ -3,7 +3,7 @@ import hashlib
 from limits import RateLimitItemPerMinute
 from sqlalchemy.orm import Session
 
-from app.auth.schemas import LoginRequest, SignupRequest, TokenResponse, ChangePasswordRequest
+from app.auth.schemas import LoginRequest, SignupRequest, TokenResponse, ChangePasswordRequest, SetPasswordRequest
 from app.users.schemas import UserMeResponse
 
 from app.auth.security import create_access_token
@@ -29,7 +29,8 @@ def signup(payload: SignupRequest, auth_service: AuthServiceInterface = Depends(
 
   user = auth_service.signup_user(
       email=payload.email,
-      password=payload.password
+      password=payload.password,
+      username=payload.username,
     )
 
   return UserMeResponse.model_validate(user)
@@ -50,6 +51,14 @@ def login(payload: LoginRequest, auth_service: AuthServiceInterface = Depends(ge
     access_token=token,
     token_type="bearer"
   )
+
+
+@router.post('/set-password', status_code=status.HTTP_204_NO_CONTENT)
+def set_password(payload: SetPasswordRequest, current_user=Depends(require_password_change),
+                 auth_service: AuthServiceInterface = Depends(get_account_auth_service)):
+  auth_service.set_password(current_user.id, current_user.auth_version,
+                            payload.username, payload.new_password.get_secret_value())
+  return Response(status_code=204)
 
 
 @router.post('/change-password', status_code=status.HTTP_204_NO_CONTENT)

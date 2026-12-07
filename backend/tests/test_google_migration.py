@@ -14,7 +14,7 @@ def test_google_migration_preserves_accounts_and_history(account_database):
     engine, config, user_id = account_database
     command.upgrade(config, PREVIOUS)
     before, history = rows(engine, 'users'), rows(engine, 'task_completions')
-    command.upgrade(config, 'head')
+    command.upgrade(config, REVISION)
     assert rows(engine, 'users') == before
     assert rows(engine, 'task_completions') == history
     assert rows(engine, 'google_identities') == []
@@ -29,7 +29,7 @@ def test_google_migration_preserves_accounts_and_history(account_database):
 @pytest.mark.parametrize('kind', ['passwordless', 'identity'])
 def test_google_downgrade_refuses_credential_loss(account_database, offline, kind):
     engine, config, user_id = account_database
-    command.upgrade(config, 'head')
+    command.upgrade(config, REVISION)
     with engine.begin() as connection:
         if kind == 'passwordless':
             connection.execute(sa.text('UPDATE users SET password_hash=NULL'))

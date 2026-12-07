@@ -182,3 +182,118 @@ test('first-password reset clears the revoked current session but never clears a
     assert.equal(store.value, replacement ? 'app-token' : null);
   }
 });
+
+ test('registration sends normalized username and retains email login wire format', async () => {
+  const bodies: unknown[] = [];
+  const { session } = setup(async (url, init) => {
+    bodies.push(JSON.parse(String(init?.body || '{}')));
+    return String(url).endsWith('/auth/login') ? json({access_token:'app'}) : json(user);
+  });
+  assert.equal(await session.signUp('  Player_1  ', user.email, 'password123'), true);
+  assert.deepEqual(bodies[0], {username:'player_1', email:user.email, password:'password123'});
+  await session.signIn('  PLAYER_1  ', 'password123');
+  assert.deepEqual(bodies[1], {email:'PLAYER_1', password:'password123'});
+});
+
+test('initial credentials clear only their captured session after success, never a newer login', async () => {
+  for (const replacement of [false, true]) {
+    let finish!: () => void;
+    const reply = new Promise<void>(yes => { finish = yes; });
+    const { session, store } = setup(async (url, init) => {
+      if (String(url).endsWith('/auth/set-password')) {
+        assert.deepEqual(JSON.parse(String(init?.body)), {username:'player_1',new_password:'new-password'});
+        assert.equal(new Headers(init?.headers).get('Authorization'),'Bearer app-token');
+        await reply; return new Response(null,{status:204});
+      }
+      return String(url).endsWith('/auth/login') ? json({access_token:'app-token'}) : json(user);
+    });
+    await session.signIn(user.email, 'password');
+    const setting = session.setInitialPassword(' Player_1 ', 'new-password');
+    assert.equal(await session.setInitialPassword('other', 'new-password'), false);
+    if (replacement) await session.signIn(user.email, 'replacement-password');
+    finish(); await setting;
+    assert.equal(session.getSnapshot().status, replacement ? 'signedIn' : 'signedOut');
+    assert.equal(store.value, replacement ? 'app-token' : null);
+    if (!replacement) assert.equal(session.getSnapshot().notice, '登录账号已创建，请重新登录。你的资料和进度已保留。');
+  }
+});
+
+test('Google deletion cancels safely, guards chooser and response races, and submits once', async () => {
+  for (const mode of ['cancel','stale-chooser','stale-response','success','error'] as const) {
+    let finish!: (token:string|null) => void;
+    const choice = new Promise<string|null>(yes => { finish=yes; });
+    let respond!: () => void;
+    const response = new Promise<void>(yes => { respond=yes; });
+    let deletions=0;
+    const { session, store } = setup(async (url, init) => {
+      if(String(url).endsWith('/auth/google/delete-account')) {
+        deletions++;
+        assert.equal(init?.method,'POST');
+        assert.deepEqual(JSON.parse(String(init?.body)),{id_token:'fresh-token'});
+        await response;
+        return mode === 'error' ? json({code:'GOOGLE_AUTH_INVALID'},401) : new Response(null,{status:204});
+      }
+      return String(url).endsWith('/auth/login') ? json({access_token:'app-token'}) : json(user);
+    });
+    await session.signIn(user.email,'password');
+    const deletion=session.deleteGoogleAccount(()=>choice);
+    assert.equal(await session.deleteGoogleAccount(async()=> 'duplicate'),false);
+    if(mode==='stale-chooser') await session.signIn(user.email,'new-login');
+    finish(mode==='cancel' ? null : 'fresh-token');
+    // Drain chooser and the API request before replacing the active session.
+    await new Promise(resolve=>setImmediate(resolve));
+    if(mode==='stale-response') await session.signIn(user.email,'new-login');
+    respond();
+    if(mode==='error') await assert.rejects(deletion,ApiError);
+    else assert.equal(await deletion,mode==='success');
+    assert.equal(deletions, mode==='cancel'||mode==='stale-chooser' ? 0 : 1);
+    assert.equal(store.value,mode==='success' ? null : 'app-token');
+    assert.equal(session.getSnapshot().status,mode==='success' ? 'signedOut' : 'signedIn');
+  }
+});
+
+test('failed credentials and aborted or failed Google chooser preserve current session', async () => {
+  let writes=0;
+  const {session,store}=setup(async url=>{
+    if(String(url).endsWith('/auth/set-password')) return json({code:'USERNAME_TAKEN'},409);
+    if(String(url).endsWith('/auth/google/delete-account')) { writes++; return new Response(null,{status:204}); }
+    return String(url).endsWith('/auth/login') ? json({access_token:'app-token'}) : json(user);
+  });
+  await session.signIn(user.email,'password');
+  await assert.rejects(session.setInitialPassword('player_1','new-password'),ApiError);
+  await assert.rejects(session.deleteGoogleAccount(async()=>{throw new Error('chooser failed');}));
+  const abort=new AbortController();
+  assert.equal(await session.deleteGoogleAccount(async()=>{abort.abort();return 'fresh';},abort.signal),false);
+  assert.equal(writes,0); assert.equal(store.value,'app-token');
+});
+
+for (const action of ['credentials', 'delete'] as const) {
+  for (const replacement of [false, true]) {
+    test(`successful ${action} response ignores late abort and ${replacement ? 'preserves newer login' : 'clears captured current session'}`, async () => {
+      const abort = new AbortController();
+      let started!: () => void, finish!: () => void;
+      const requested = new Promise<void>(resolve => { started = resolve; });
+      const response = new Promise<void>(resolve => { finish = resolve; });
+      const path = action === 'credentials' ? '/auth/set-password' : '/auth/google/delete-account';
+      const {session, store} = setup(async url => {
+        if (String(url).endsWith(path)) {
+          started(); await response;
+          // The server accepted the mutation, but cancellation raced with delivery.
+          abort.abort();
+          return new Response(null, {status:204});
+        }
+        return String(url).endsWith('/auth/login') ? json({access_token:'app-token'}) : json(user);
+      });
+      await session.signIn(user.email, 'password');
+      const mutation = action === 'credentials'
+        ? session.setInitialPassword('player_1', 'new-password', abort.signal)
+        : session.deleteGoogleAccount(async () => 'fresh-token', abort.signal);
+      await requested;
+      if (replacement) await session.signIn(user.email, 'replacement-password');
+      finish();
+      assert.equal(await mutation, !replacement);
+      assert.equal(session.getSnapshot().status, replacement ? 'signedIn' : 'signedOut');
+      assert.equal(store.value, replacement ? 'app-token' : null);
+    });
+  }
+}

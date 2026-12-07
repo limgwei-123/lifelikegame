@@ -1,3 +1,4 @@
+import { signupUsername } from './auth-helper';
 import { test, expect } from '@playwright/test';
 
 test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires an isolated disposable backend');
@@ -5,14 +6,14 @@ test('first-login tutorial, persistent dismissal, help replay and goal dropdown'
   test.setTimeout(150_000);
   const api = process.env.E2E_API_URL || 'http://localhost:8001';
   const email = `onboarding-browser-${Date.now()}@example.com`, password = 'Review-only-Password2026!';
-  expect((await request.post(`${api}/auth/signup`, { data: { email, password } })).status()).toBe(201);
+  expect((await request.post(`${api}/auth/signup`, { data: { username: signupUsername(email), email, password } })).status()).toBe(201);
   const auth = await request.post(`${api}/auth/login`, { data: { email, password } }); expect(auth.ok()).toBeTruthy();
   const headers = { Authorization: `Bearer ${(await auth.json()).access_token}` };
   const post = async (path: string, data: unknown) => { const result = await request.post(api + path, { headers, data }); expect(result.ok()).toBeTruthy(); return result.json(); };
   const one = await post('/goals', { title: '运动' }), two = await post('/goals', { title: '阅读' });
   const scheme = await post('/scoring_schemes', { title: '五分方案', levels_json: { '完成': 5 } });
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
-  await page.goto('/login'); await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.goto('/login'); await page.getByLabel('用户名或邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   const tutorial = page.getByRole('dialog', { name: '新手教学', exact: true });
   const highlighted = async (target: ReturnType<typeof page.getByRole>) => {
@@ -185,7 +186,7 @@ test('first-login tutorial, persistent dismissal, help replay and goal dropdown'
   await page.getByRole('button', { name: '退出登录', exact: true }).click();
   await page.getByRole('dialog', { name: '确定退出登录？', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
-  await page.getByLabel('邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
+  await page.getByLabel('用户名或邮箱', { exact: true }).fill(email); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(page.getByRole('button', { name: '添加任务', exact: true })).toBeEnabled(); await expect(tutorial).toBeHidden();
   // A different account on the same browser gets its own first-login tutorial.
@@ -194,8 +195,8 @@ test('first-login tutorial, persistent dismissal, help replay and goal dropdown'
   await page.getByRole('dialog', { name: '确定退出登录？', exact: true }).getByRole('button', { name: '退出登录', exact: true }).click();
   await expect(page.getByRole('heading', { name: '欢迎回来' })).toBeVisible();
   const otherEmail = `onboarding-other-${Date.now()}@example.com`;
-  expect((await request.post(`${api}/auth/signup`, { data: { email: otherEmail, password } })).status()).toBe(201);
-  await page.getByLabel('邮箱', { exact: true }).fill(otherEmail); await page.getByLabel('密码', { exact: true }).fill(password);
+  expect((await request.post(`${api}/auth/signup`, { data: { username: signupUsername(otherEmail), email: otherEmail, password } })).status()).toBe(201);
+  await page.getByLabel('用户名或邮箱', { exact: true }).fill(otherEmail); await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByRole('button', { name: '登录', exact: true }).click();
   await expect(tutorial).toBeVisible();
   await tutorial.getByRole('button', { name: '关闭教学', exact: true }).click();

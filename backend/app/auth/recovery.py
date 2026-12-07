@@ -44,10 +44,10 @@ def grant_digest(user_id, token: str) -> str:
 def request_password_reset(db: Session, email: str, language: str, background: BackgroundTasks) -> None:
     users = build_user_service(db)
     user = users.get_user_by_email(email)
-    if user is None:
+    if user is None or user.password_hash is None:
         return
     user = users.get_user_by_id_for_update(user.id)
-    if user is None:
+    if user is None or user.password_hash is None:
         return
     now = datetime.now(timezone.utc)
     if user.password_reset_sent_at is not None and now < user.password_reset_sent_at + RESEND_INTERVAL:
@@ -70,7 +70,7 @@ def verify_reset_code(db: Session, email: str, code: str) -> str | None:
     if user is None:
         return None
     user = users.get_user_by_id_for_update(user.id)
-    if (user is None or not user.password_reset_digest or user.password_reset_expires_at is None
+    if (user is None or user.password_hash is None or not user.password_reset_digest or user.password_reset_expires_at is None
             or user.password_reset_expires_at <= datetime.now(timezone.utc)
             or user.password_reset_attempts >= MAX_ATTEMPTS):
         return None
@@ -95,7 +95,7 @@ def reset_password(db: Session, email: str, token: str, password: str) -> bool:
     if user is None:
         return False
     user = users.get_user_by_id_for_update(user.id)
-    if (user is None or not user.password_reset_digest or user.password_reset_expires_at is None
+    if (user is None or user.password_hash is None or not user.password_reset_digest or user.password_reset_expires_at is None
             or user.password_reset_expires_at <= datetime.now(timezone.utc)
             or not hmac.compare_digest(user.password_reset_digest, grant_digest(user.id, token))):
         return False

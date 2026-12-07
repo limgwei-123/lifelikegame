@@ -31,7 +31,9 @@ def sign_in(client):
 
 
 def password_account(client, email):
-    assert client.post('/auth/signup', json={'email': email, 'password': 'original-password'}).status_code == 201
+    assert client.post('/auth/signup', json={
+        'email': email, 'password': 'original-password', 'username': 'google_pw_' + uuid4().hex[:20],
+    }).status_code == 201
     result = client.post('/auth/login', json={'email': email, 'password': 'original-password'})
     return {'Authorization': 'Bearer ' + result.json()['access_token']}
 
@@ -162,7 +164,7 @@ def test_deleted_accounts_are_not_recreated(client, db, google, linked):
     assert db.scalar(select(func.count()).select_from(User).where(User.email == google.account.email)) == 1
 
 
-def test_google_only_account_can_set_password_via_existing_recovery(client, db, google, monkeypatch):
+def test_google_only_account_requires_username_setup_instead_of_recovery(client, db, google, monkeypatch):
     from app.auth import recovery_mail
     settings = get_settings()
     monkeypatch.setattr(settings, 'smtp_host', 'smtp.example.test')
@@ -170,15 +172,44 @@ def test_google_only_account_can_set_password_via_existing_recovery(client, db, 
     codes = []
     monkeypatch.setattr(recovery_mail, 'send_reset_email', lambda email, code, language: codes.append(code))
     old = sign_in(client).json()['access_token']
+    headers = {'Authorization': 'Bearer ' + old}
+    before = client.get('/users/me', headers=headers).json()
+    user = db.get(User, before['id'])
+    stored_before = {column.name: getattr(user, column.name) for column in User.__table__.columns}
+    assert stored_before['password_hash'] is None and stored_before['username'] is None
+
     assert client.post('/auth/forgot-password', json={'email': google.account.email}).status_code == 202
-    grant = client.post('/auth/verify-reset-code', json={'email': google.account.email, 'code': codes[0]}).json()['reset_token']
-    assert client.post('/auth/reset-password', json={'email': google.account.email, 'reset_token': grant,
-                                                  'new_password': 'replacement-password'}).status_code == 204
-    assert client.get('/users/me', headers={'Authorization': 'Bearer ' + old}).status_code == 401
-    signed = sign_in(client)
-    assert signed.status_code == 200
-    assert client.get('/auth/methods', headers={'Authorization': 'Bearer ' + signed.json()['access_token']}).json() == {'password_enabled': True, 'google_linked': True, 'google_avatar_url': None}
-    assert client.post('/auth/login', json={'email': google.account.email, 'password': 'replacement-password'}).status_code == 200
+    assert codes == []
+    assert client.post('/auth/verify-reset-code', json={
+        'email': google.account.email, 'code': '000123',
+    }).status_code == 400
+    assert client.post('/auth/reset-password', json={
+        'email': google.account.email, 'reset_token': 'a' * 43, 'new_password': 'replacement-password',
+    }).status_code == 400
+    db.expire_all()
+    user = db.get(User, before['id'])
+    assert {column.name: getattr(user, column.name) for column in User.__table__.columns} == stored_before
+    assert client.get('/users/me', headers=headers).json() == before
+    assert client.get('/auth/methods', headers=headers).json() == {
+        'password_enabled': False, 'google_linked': True, 'google_avatar_url': None,
+    }
+
+    username = 'setup_' + uuid4().hex[:20]
+    assert client.post('/auth/set-password', headers=headers, json={
+        'username': username, 'new_password': 'replacement-password',
+    }).status_code == 204
+    assert client.get('/users/me', headers=headers).status_code == 401
+    for identifier in (username, google.account.email):
+        signed = client.post('/auth/login', json={
+            'email': identifier, 'password': 'replacement-password',
+        })
+        assert signed.status_code == 200, signed.text
+        current = {'Authorization': 'Bearer ' + signed.json()['access_token']}
+        after = client.get('/users/me', headers=current).json()
+        assert after['id'] == before['id'] and after['username'] == username
+    assert client.get('/auth/methods', headers=current).json() == {
+        'password_enabled': True, 'google_linked': True, 'google_avatar_url': None,
+    }
 
 
 def test_commit_failure_leaves_no_partial_google_account(client, db, google, monkeypatch):
@@ -260,7 +291,8 @@ def test_ordinary_signup_winning_insert_race_requires_link(client, db, google, m
     original = GoogleIdentityRepository.create_account
     def competing_signup(repo, subject, email):
         with TestingSessionLocal.begin() as other:
-            other.add(User(email=email, password_hash=hash_password('original-password')))
+            other.add(User(email=email, username='competing_' + uuid4().hex[:20],
+                           password_hash=hash_password('original-password')))
         return original(repo, subject, email)
     monkeypatch.setattr(GoogleIdentityRepository, 'create_account', competing_signup)
     response = sign_in(client)
@@ -298,13 +330,18 @@ def test_two_subjects_with_same_email_never_create_two_accounts(client, db, goog
 
 def test_ordinary_signup_cannot_bypass_google_email_reservation(client, google):
     assert sign_in(client).status_code == 200
-    response = client.post('/auth/signup', json={'email': google.account.email.upper(), 'password': 'original-password'})
+    response = client.post('/auth/signup', json={
+        'email': google.account.email.upper(), 'password': 'original-password',
+        'username': 'reserved_' + uuid4().hex[:21],
+    })
     assert response.status_code == 409
 
 
 def test_legacy_apk_password_field_remains_accepted(client, google):
     password = 'p' * 200
-    assert client.post('/auth/signup', json={'email': google.account.email, 'password': password}).status_code == 201
+    assert client.post('/auth/signup', json={
+        'email': google.account.email, 'password': password, 'username': 'legacy_' + uuid4().hex[:23],
+    }).status_code == 201
     result = client.post('/auth/login', json={'email': google.account.email, 'password': password})
     headers = {'Authorization': 'Bearer ' + result.json()['access_token']}
     assert client.post('/auth/google/link', headers=headers,
@@ -330,7 +367,10 @@ def test_case_variant_signup_race_creates_only_one_account(client, db, google):
                     if use_google:
                         build_google_service(session, google).sign_in('google-test-token')
                     else:
-                        build_auth_service(build_user_service(session)).signup_user(google.account.email.upper(), 'original-password')
+                        build_auth_service(build_user_service(session)).signup_user(
+                            google.account.email.upper(), 'original-password',
+                            username='race_' + uuid4().hex[:25],
+                        )
                 return 'created'
             except (ConflictError, GoogleLinkRequiredError):
                 return 'reserved'

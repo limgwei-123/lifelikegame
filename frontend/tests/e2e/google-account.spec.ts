@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { skipFirstTutorial } from './tutorial-helper';
 
 test.skip(process.env.E2E_DISPOSABLE_API !== '1', 'Requires isolated disposable backend for signup');
-test('Android Google entry, real password login, binding states and first-password recovery', async ({ page }, testInfo) => {
+test('Android Google entry, real password login, binding states and credential creation', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -15,6 +15,7 @@ test('Android Google entry, real password login, binding states and first-passwo
   await page.screenshot({ path: testInfo.outputPath('google-login-phone.png'), fullPage: true });
   const email = `google-ui-${Date.now()}@example.com`, password = 'Review-only-Password2026!';
   await page.getByRole('link', { name: '创建账号', exact: true }).click();
+  await page.getByLabel('用户名', { exact: true }).fill(`google_${Date.now()}`);
   await page.getByLabel('邮箱', { exact: true }).fill(email);
   await page.getByLabel('密码', { exact: true }).fill(password);
   await page.getByLabel('确认密码', { exact: true }).fill(password);
@@ -71,26 +72,22 @@ test('Android Google entry, real password login, binding states and first-passwo
   const sheet = page.getByRole('dialog', { name: 'Google 账号', exact: true });
   await expect(sheet.getByText('Google 账号已绑定')).toBeVisible();
   await expect(sheet.getByRole('button',{name:'解除绑定',exact:true})).toHaveCount(0);
-  await expect(sheet.getByRole('button',{name:'设置密码',exact:true})).toBeVisible();
+  await expect(sheet.getByRole('button',{name:'创建登录账号',exact:true})).toBeVisible();
   await expect(sheet.getByLabel('当前密码', { exact: true })).toHaveCount(0);
   await sheet.getByRole('button', { name: '关闭', exact: true }).click();
   await page.getByRole('button', { name: '修改密码', exact: true }).click();
-  const firstPassword = page.getByRole('dialog', { name: '设置密码', exact: true });
+  const firstPassword = page.getByRole('dialog', { name: '创建登录账号', exact: true });
   await expect(firstPassword.getByLabel('当前密码', { exact: true })).toHaveCount(0);
-  await firstPassword.getByRole('button', { name: '设置密码', exact: true }).click();
-  await expect(page).toHaveURL(/\/forgot-password\?email=/);
-  await expect(page.getByLabel('邮箱', { exact: true })).toHaveValue(email);
-  // Only email/Google external boundaries are simulated; verify revoked-session UX.
-  await page.route('**/auth/forgot-password', route => route.fulfill({ status:202, json:{} }));
-  await page.route('**/auth/verify-reset-code', route => route.fulfill({ json:{reset_token:'x'.repeat(43)} }));
-  await page.route('**/auth/reset-password', route => route.fulfill({ status:204 }));
-  await page.getByRole('button',{name:'发送验证码',exact:true}).click();
-  await page.getByLabel('验证码',{exact:true}).fill('012345');
-  await page.getByRole('button',{name:'验证并继续',exact:true}).click();
-  await page.getByLabel('新密码',{exact:true}).fill('Replacement-password2026!');
-  await page.getByLabel('确认密码',{exact:true}).fill('Replacement-password2026!');
-  await page.getByRole('button',{name:'设置新密码',exact:true}).click();
-  await expect(page.getByText('密码已重置，请使用新密码重新登录。')).toBeVisible();
+  await expect(firstPassword.getByLabel('用户名', { exact: true })).toBeVisible();
+  await page.route('**/auth/set-password', route => {
+    expect(route.request().postDataJSON()).toEqual({username:'google_credentials',new_password:'Replacement-password2026!'});
+    return route.fulfill({status:204});
+  });
+  await firstPassword.getByLabel('用户名',{exact:true}).fill('Google_Credentials');
+  await firstPassword.getByLabel('新密码',{exact:true}).fill('Replacement-password2026!');
+  await firstPassword.getByLabel('确认新密码',{exact:true}).fill('Replacement-password2026!');
+  await firstPassword.getByRole('button',{name:'创建登录账号',exact:true}).click();
+  await expect(page.getByText('登录账号已创建，请重新登录。你的资料和进度已保留。')).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem('lifelikegame_access_token'))).toBeNull();
   await page.goto('/me');
   await expect(page.getByRole('heading',{name:'欢迎回来',exact:true})).toBeVisible();

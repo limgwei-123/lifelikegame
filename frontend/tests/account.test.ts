@@ -55,3 +55,19 @@ test('appearance writes are single-flight and restore cannot overwrite an in-fli
   assert.equal(writes.length, 1);
   assert.deepEqual(controller.getSnapshot().preferences, { mode: 'dark', accent: 'purple' });
 });
+
+import * as accountModel from '../src/features/account/model.ts';
+import { isUser } from '../src/api/types.ts';
+test('credential creation validates ASCII username separately from nickname and password confirmation', () => {
+  for(const username of ['', 'ab', 'a'.repeat(31), '冒险者', 'a-b', 'a b', 'ａｂｃ']) {
+    assert.ok(accountModel.credentialErrors(username,'new-password','new-password').username);
+  }
+  assert.deepEqual(accountModel.credentialErrors(' Player_1 ','new-password','new-password'),{});
+  assert.ok(accountModel.credentialErrors('player','short','short').next);
+  assert.ok(accountModel.credentialErrors('player','new-password','different').confirm);
+});
+test('me accepts nullable or omitted older username but rejects malformed username values', () => {
+  const user={id:'user',email:'player@example.com',current_value:0,display_name:null,avatar_key:'leaf',timezone:'UTC'};
+  for(const username of [null,undefined,'player_1']) assert.equal(isUser({...user,username}),true);
+  for(const username of [123,{},false]) assert.equal(isUser({...user,username}),false);
+});

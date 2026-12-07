@@ -37,6 +37,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   return <Sheet title="个人资料" busy={busy || submitting} onClose={onClose}>
     <View style={{ alignItems: 'center', gap: 12 }}><UserAvatar avatarKey={form.avatar} size={84} />
       <Text selectable style={{ color: colors.muted, fontSize: 13 }}>{user?.email}</Text>
+      {user?.username && <Text selectable style={{ color: colors.muted, fontSize: 13 }}>{t('用户名')}：{user.username}</Text>}
     </View>
     <View style={{ gap: 10 }}>
       <Field label={t("昵称（选填）")} icon="user" placeholder={t("冒险者")} value={form.name} maxLength={120} editable={!locked}

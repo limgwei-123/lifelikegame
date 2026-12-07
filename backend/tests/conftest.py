@@ -69,6 +69,7 @@ def test_user(client):
 
     user = {
         "email": "test@test.com",
+        "username": "test_user",
         "password": "password123"
     }
 
@@ -81,6 +82,7 @@ def auth_user(client):
 
     user = {
         "email": "auth@auth.com",
+        "username": "auth_user",
         "password": "password123"
     }
 

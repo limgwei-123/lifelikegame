@@ -1,4 +1,7 @@
+import { blockExternalApi } from './auth-helper';
 import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({page}) => { await blockExternalApi(page); });
 
 test('phone sends a code and resets without leaving the recovery screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
