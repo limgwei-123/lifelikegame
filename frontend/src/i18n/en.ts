@@ -1,4 +1,8 @@
 export const en: Record<string, string> = {
+  "剑士": "Swordsman",
+  "法师": "Mage",
+  "游侠": "Ranger",
+  "牧师": "Cleric",
   "账号正在更新，请稍后重试删除。": "Your account is being updated. Please try deleting it again shortly.",
   "这个邮箱或用户名已注册，请登录或换一个。": "This email or username is already registered. Sign in or choose another.",
   "用户名": "Username",

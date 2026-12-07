@@ -1,8 +1,13 @@
 export const avatars = [
-  { key: 'leaf', name: '冒险者', icon: 'compass' }, { key: 'tree', name: '自然', icon: 'feather' },
-  { key: 'sun', name: '阳光', icon: 'sun' }, { key: 'book', name: '阅读', icon: 'book-open' },
+  { key: 'knight', name: '剑士', gender: '男' }, { key: 'mage', name: '法师', gender: '女' },
+  { key: 'ranger', name: '游侠', gender: '女' }, { key: 'cleric', name: '牧师', gender: '男' },
 ] as const;
 export type AvatarKey = typeof avatars[number]['key'];
+const legacyAvatars: Record<string, AvatarKey> = { leaf: 'knight', tree: 'ranger', sun: 'cleric', book: 'mage' };
+export function resolveAvatarKey(value: string): AvatarKey | null {
+  return avatars.find(avatar => avatar.key === value)?.key
+    ?? (Object.hasOwn(legacyAvatars, value) ? legacyAvatars[value] : null);
+}
 export interface ProfileInput { display_name: string | null; avatar_key: AvatarKey; timezone: string }
 export interface ProfileForm { name: string; avatar: string; timezone: string }
 export class ProfileValidationError extends Error {
@@ -12,13 +17,14 @@ export function profilePayload(form: ProfileForm): ProfileInput {
   const name = form.name.trim(), timezone = form.timezone.trim();
   const fields: ProfileValidationError['fields'] = {};
   if (Array.from(name).length > 30) fields.name = '昵称最多 30 个字。';
-  if (!avatars.some(a => a.key === form.avatar)) fields.avatar = '请选择一个内置头像。';
+  const avatar = resolveAvatarKey(form.avatar);
+  if (!avatar) fields.avatar = '请选择一个内置头像。';
   try {
     if (!timezone || timezone.length > 64 || !/^[A-Za-z]/.test(timezone)) throw new Error();
     new Intl.DateTimeFormat('en', { timeZone: timezone }).format();
   } catch { fields.timezone = '请选择有效的时区，例如 Asia/Kuala_Lumpur。'; }
   if (Object.keys(fields).length) throw new ProfileValidationError(fields);
-  return { display_name: name || null, avatar_key: form.avatar as AvatarKey, timezone };
+  return { display_name: name || null, avatar_key: avatar!, timezone };
 }
 export function passwordErrors(current: string, next: string, confirm: string) {
   const fields: Partial<Record<'current' | 'next' | 'confirm', string>> = {};

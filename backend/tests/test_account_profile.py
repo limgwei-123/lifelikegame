@@ -35,6 +35,16 @@ def account(client, db):
     db.commit()
 
 
+@pytest.mark.parametrize('avatar', ['knight', 'mage', 'ranger', 'cleric'])
+def test_class_avatar_is_persisted_for_current_account(client, db, account, avatar):
+    result = client.patch('/users/me', headers=account['headers'], json={'avatar_key': avatar})
+    assert result.status_code == 200, result.text
+    assert result.json()['avatar_key'] == avatar
+    db.expire_all()
+    assert db.get(User, account['id']).avatar_key == avatar
+    assert client.get('/users/me', headers=account['headers']).json()['avatar_key'] == avatar
+
+
 def change(client, account, **changes):
     return client.post('/auth/change-password', headers=account['headers'], json={
         'current_password': account['credentials']['password'], 'new_password': 'new-password-456', **changes,

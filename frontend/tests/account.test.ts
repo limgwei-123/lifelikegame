@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { profilePayload, passwordErrors } from '../src/features/account/model.ts';
+import { profilePayload, passwordErrors, avatars, resolveAvatarKey } from '../src/features/account/model.ts';
+
+test('four class portraits preserve legacy avatar choices and validate canonical saves', () => {
+  assert.deepEqual(avatars.map(avatar => avatar.key), ['knight', 'mage', 'ranger', 'cleric']);
+  for (const [oldKey, role] of Object.entries({leaf:'knight', tree:'ranger', sun:'cleric', book:'mage'})) {
+    assert.equal(resolveAvatarKey(oldKey), role);
+    assert.equal(profilePayload({name:'',avatar:oldKey,timezone:'UTC'}).avatar_key, role);
+  }
+  for (const avatar of avatars) assert.equal(profilePayload({name:'',avatar:avatar.key,timezone:'UTC'}).avatar_key, avatar.key);
+  assert.equal(resolveAvatarKey('https://example.com/image.png'), null);
+});
 import { AppearanceController, decodePreferences } from '../src/theme/controller.ts';
 
 test('profile normalizes optional nickname and validates backend avatar/timezone constraints', () => {
   assert.deepEqual(profilePayload({ name: '  小勇者  ', avatar: 'book', timezone: 'Asia/Kuala_Lumpur' }),
-    { display_name: '小勇者', avatar_key: 'book', timezone: 'Asia/Kuala_Lumpur' });
+    { display_name: '小勇者', avatar_key: 'mage', timezone: 'Asia/Kuala_Lumpur' });
   assert.equal(profilePayload({ name: '  ', avatar: 'leaf', timezone: 'UTC' }).display_name, null);
   assert.throws(() => profilePayload({ name: 'a'.repeat(31), avatar: 'leaf', timezone: 'UTC' }));
   assert.throws(() => profilePayload({ name: '名字', avatar: 'unknown', timezone: 'UTC' }));

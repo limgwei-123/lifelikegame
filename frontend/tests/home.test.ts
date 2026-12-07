@@ -204,11 +204,11 @@ test('profile save uses PATCH and publishes real returned account; failed save r
     return json(saved);
   });
   await home.refresh();
-  assert.equal(await home.saveProfile({ display_name: '小勇者', avatar_key: 'book', timezone: user.timezone }), true);
+  assert.equal(await home.saveProfile({ display_name: '小勇者', avatar_key: 'mage', timezone: user.timezone }), true);
   assert.equal(session.getSnapshot().user?.display_name, '小勇者');
-  assert.equal(session.getSnapshot().user?.avatar_key, 'book');
+  assert.equal(session.getSnapshot().user?.avatar_key, 'mage');
   fail = true;
-  assert.equal(await home.saveProfile({ display_name: '失败的名字', avatar_key: 'sun', timezone: user.timezone }), false);
+  assert.equal(await home.saveProfile({ display_name: '失败的名字', avatar_key: 'cleric', timezone: user.timezone }), false);
   assert.equal(session.getSnapshot().user?.display_name, '小勇者');
 });
 
@@ -256,7 +256,7 @@ test('timezone save refreshes server today and repairs against that day, never t
   });
   await home.refresh();
   assert.equal(home.getSnapshot().selectedDate, '2026-11-27');
-  await home.saveProfile({ display_name: null, avatar_key: 'leaf', timezone: 'America/Los_Angeles' });
+  await home.saveProfile({ display_name: null, avatar_key: 'knight', timezone: 'America/Los_Angeles' });
   assert.equal(home.getSnapshot().selectedDate, '2026-11-26');
   assert.equal(home.getSnapshot().data?.progress.timezone, 'America/Los_Angeles');
   assert.deepEqual(generated, [{ date_instance: '2026-11-26' }]);

@@ -7,7 +7,7 @@ import { Button, Field, Icon, Message } from '../../components/ui';
 import { useSession } from '../../session/SessionProvider';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useHome } from '../home/HomeProvider';
-import { avatars, ProfileValidationError, profilePayload, type ProfileForm } from './model';
+import { avatars, resolveAvatarKey, ProfileValidationError, profilePayload, type ProfileForm } from './model';
 import { UserAvatar } from './UserAvatar';
 
 const zones = [
@@ -19,7 +19,7 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
   const { user } = useSession();
   const { colors } = useTheme();
   const { busy, loading, error, controller } = useHome();
-  const [form, setForm] = useState<ProfileForm>({ name: user?.display_name || '', avatar: user?.avatar_key || 'leaf', timezone: user!.timezone });
+  const [form, setForm] = useState<ProfileForm>({ name: user?.display_name || '', avatar: resolveAvatarKey(user?.avatar_key ?? '') ?? 'knight', timezone: user!.timezone });
   const [fields, setFields] = useState<ProfileValidationError['fields']>({});
   const [submitting, setSubmitting] = useState(false);
   const locked = busy || loading || submitting;
@@ -47,13 +47,19 @@ export function ProfileSheet({ onClose }: { onClose: () => void }) {
     </View>
     <View style={{ gap: 12 }}>
       <Text style={{ color: colors.text, fontWeight: '600', fontSize: 13 }}>{t("头像")}</Text>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {avatars.map(avatar => <Pressable key={avatar.key} accessibilityRole="button" accessibilityLabel={t("头像：{0}", [t(avatar.name)])}
-          aria-pressed={form.avatar === avatar.key} disabled={locked} onPress={() => setForm(old => ({ ...old, avatar: avatar.key }))}
-          style={{ flex: 1, alignItems: 'center', borderWidth: form.avatar === avatar.key ? 1.5 : 1,
-            borderColor: form.avatar === avatar.key ? colors.accent : colors.border, borderRadius: 15, paddingVertical: 12, gap: 9 }}>
-          <UserAvatar avatarKey={avatar.key} size={42} />
-          <Text style={{ color: form.avatar === avatar.key ? colors.accent : colors.muted, fontSize: 11 }}>{t(avatar.name)}</Text>
+          aria-pressed={form.avatar === avatar.key} accessibilityState={{ selected: form.avatar === avatar.key, disabled: locked }}
+          disabled={locked} onPress={() => setForm(old => ({ ...old, avatar: avatar.key }))}
+          style={{ width: '47%', flexGrow: 1, alignItems: 'center', flexDirection: 'row', paddingHorizontal: 10,
+            borderWidth: form.avatar === avatar.key ? 1.5 : 1,
+            backgroundColor: form.avatar === avatar.key ? colors.accentSoft : colors.surface,
+            borderColor: form.avatar === avatar.key ? colors.accent : colors.border, borderRadius: 15, paddingVertical: 10, gap: 9 }}>
+          <UserAvatar avatarKey={avatar.key} size={46} />
+          <Text style={{ flexShrink: 1, color: form.avatar === avatar.key ? colors.accent : colors.text, fontSize: 13,
+            fontWeight: form.avatar === avatar.key ? '700' : '500' }}>{t(avatar.name)}</Text>
+          {form.avatar === avatar.key && <View style={{ position: 'absolute', top: 4, right: 4 }}>
+            <Icon name="check" size={13} color={colors.accent} /></View>}
         </Pressable>)}
       </View>
       <Message text={fields.avatar || null} />

@@ -21,7 +21,8 @@ class UpdateProfileRequest(BaseModel):
   model_config = ConfigDict(extra='forbid')
 
   display_name: str | None = Field(default=None, max_length=30)
-  avatar_key: Literal['leaf', 'tree', 'sun', 'book'] | None = None
+  # Keep legacy keys for installed clients while offering four distinct classes.
+  avatar_key: Literal['knight', 'mage', 'ranger', 'cleric', 'leaf', 'tree', 'sun', 'book'] | None = None
   timezone: str | None = Field(default=None, max_length=64)
   language: Literal['system', 'zh-CN', 'en'] | None = None
 
