@@ -312,8 +312,12 @@ python backend/scripts/release.py RUN_ID --env-file .env.production --apply-migr
 
 `RUN_ID` is the successful CI run's number shown in its GitHub URL, not a commit
 SHA. The helper verifies its repository, workflow, branch, conclusion and commit,
-downloads the CI artifact, verifies the image revision, preflights configuration,
-then stops the old API and waits for the replacement to become ready. It holds
+downloads the CI artifact, verifies the image revision, and preflights configuration
+while the old API is still running. It then stops the old API, waits for PostgreSQL,
+runs a single migration container, and starts the replacement only after migration
+succeeds. Migration failure leaves the API stopped for inspection; no automatic
+migration retry, rollback or data repair occurs. The one-shot command uses
+`docker compose run --rm`, which overrides the API service's restart policy. It holds
 a local `.lifelikegame-release.lock` directory to prevent concurrent releases;
 after a host/process crash, check no release is running before removing a stale
 empty lock. It does not deploy automatically after a push and never rebuilds
@@ -323,14 +327,26 @@ Deployment values come from the explicitly selected env file; inherited shell
 values with those names are removed before Compose runs. Keep this file
 self-contained rather than referring to unrelated shell variables.
 
-The image entry point is `python -m app.deployment`: validate production config,
-run `alembic upgrade head`, then start exactly one Uvicorn worker. A migration
-failure exits without serving traffic. Existing invalid records are reported by
-the migration and require a separate data-handling decision; there is no automatic
-repair, deletion or downgrade. Do not run another migration command concurrently.
-The API restart policy is deliberately disabled: after a host/container failure,
-use the verified release command again, or start the same approved image after
-checking the cause. This avoids an unattended migration retry loop.
+The image entry point `python -m app.deployment` validates production config,
+reads the database's Alembic revision, and starts exactly one Uvicorn worker only
+when it matches the image's single migration head. Ordinary startup does not run
+DDL, initialize an empty database, or upgrade an older schema. Database connection
+attempts use a five-second connection timeout, with five-second statement and
+three-second lock timeouts for the revision check. `--check` remains configuration-only
+without database access; `--migrate` explicitly runs `alembic upgrade head`, verifies
+the resulting revision and exits without starting API or scheduler. The release
+helper remains the supported path for applying migrations; do not run another
+migration command concurrently. Invalid history requires a separate data decision.
+
+API and PostgreSQL both use `restart: unless-stopped`. With Docker enabled at boot,
+an unexpectedly exited API or a host/Docker restart brings back the same approved
+container. If PostgreSQL is not ready yet, runtime startup may fail and retry the
+read-only revision check; these retries never execute migrations. A manually
+stopped API remains stopped until explicitly started. Docker health status alone
+does not restart an otherwise running process, and this policy does not replace
+reviewing persistent startup failures. Existing deployments acquire this policy
+when redeployed with the new production Compose file; no server-side `docker update`
+or database reset is needed.
 
 `GET /health` is liveness; `GET /db-health` returns 200 when PostgreSQL responds,
 otherwise a safe 503. Production logs retain event identifiers, request context
@@ -345,9 +361,12 @@ docker build -t lifelikegame-backend:check ./backend
 python backend/scripts/smoke_release.py --image lifelikegame-backend:check
 ```
 
-The smoke script creates randomly named containers/network, verifies migration,
-authenticated task/reward flows and DB outage/recovery, checks migration refusal
-on invalid test history, then removes only its own temporary resources.
+The smoke script creates randomly named containers/network, verifies read-only
+refusal of uninitialized schema and explicit migration, authenticated task/reward
+flows, API process-exit and DB-outage recovery without migration or lost data, and
+migration refusal on invalid test history. It removes only its own resources.
+It never restarts the Docker daemon or host; actual server reboot acceptance is
+a separate scheduled/manual step after deployment.
 
 ## Local Development
 

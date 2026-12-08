@@ -75,6 +75,11 @@ def release(run_id, env_file, *, apply_migrations=False, repository=REPOSITORY):
         run(*compose, "run", "--rm", "--no-deps", "--entrypoint", "python", "api",
             "-m", "app.deployment", "--check", env=env)
         run(*compose, "stop", "api", env=env)
+        run(*compose, "up", "--detach", "--no-build", "--wait", "--wait-timeout", "180", "db", env=env)
+        # --rm overrides the service restart policy for this one-shot container.
+        # Any failure leaves the old API stopped; schema is never retried by runtime.
+        run(*compose, "run", "--rm", "--no-deps", "--entrypoint", "python", "api",
+            "-m", "app.deployment", "--migrate", env=env)
         run(*compose, "up", "--detach", "--no-build", "--wait", "--wait-timeout", "180", "db", "api", env=env)
     finally:
         lock.rmdir()

@@ -52,26 +52,62 @@ def test_migration_failure_never_starts_api(monkeypatch):
     monkeypatch.setattr(deployment.command, "upgrade", migration_failure)
     monkeypatch.setattr(deployment.uvicorn, "run", lambda *args, **kwargs: pytest.fail("API started after failed migration"))
     with pytest.raises(SystemExit) as caught:
-        deployment.main()
+        deployment.main(migrate_only=True)
     assert caught.value.code == 1
 
 
-def test_production_starts_exactly_one_worker_after_migration(monkeypatch):
+def test_production_starts_one_worker_after_read_only_schema_check_without_migration(monkeypatch):
     from app import deployment
     monkeypatch.setenv("WEB_CONCURRENCY", "4")
     monkeypatch.setenv("FORWARDED_ALLOW_IPS", "172.20.0.1")
     monkeypatch.setattr(deployment, "dictConfig", lambda config: None)
     monkeypatch.setattr(deployment, "get_settings", production_settings)
     order = []
-    monkeypatch.setattr(deployment.command, "upgrade", lambda config, revision: order.append(revision))
+    monkeypatch.setattr(deployment.command, "upgrade", lambda *args: pytest.fail("Runtime must never migrate"))
+    monkeypatch.setattr(deployment, "require_current_schema", lambda url: order.append("schema-current"))
     def server(application, **options):
-        assert order == ["head"]
+        assert order == ["schema-current"]
         assert application == "app.main:app"
         assert options["workers"] == 1 and options["reload"] is False
         assert options["access_log"] is False
         assert options["forwarded_allow_ips"] == "172.20.0.1"
     monkeypatch.setattr(deployment.uvicorn, "run", server)
     deployment.main()
+
+
+def test_explicit_migration_upgrades_then_exits_without_serving(monkeypatch):
+    from app import deployment
+    monkeypatch.setattr(deployment, 'dictConfig', lambda config: None)
+    monkeypatch.setattr(deployment, 'get_settings', production_settings)
+    order = []
+    monkeypatch.setattr(deployment.command, 'upgrade', lambda config, revision: order.append(revision))
+    monkeypatch.setattr(deployment, 'require_current_schema', lambda url: order.append('checked'))
+    monkeypatch.setattr(deployment.uvicorn, 'run', lambda *args, **kwargs: pytest.fail('Migration must never serve'))
+    deployment.main(migrate_only=True)
+    assert order == ['head', 'checked']
+
+
+def test_runtime_schema_failure_exits_without_migration_or_serving(monkeypatch):
+    from app import deployment
+    monkeypatch.setattr(deployment, 'dictConfig', lambda config: None)
+    monkeypatch.setattr(deployment, 'get_settings', production_settings)
+    def mismatch(url):
+        raise RuntimeError('Database revision differs from image')
+    monkeypatch.setattr(deployment, 'require_current_schema', mismatch)
+    monkeypatch.setattr(deployment.command, 'upgrade', lambda *args: pytest.fail('Runtime must never migrate'))
+    monkeypatch.setattr(deployment.uvicorn, 'run', lambda *args, **kwargs: pytest.fail('Wrong schema must never serve'))
+    with pytest.raises(SystemExit) as caught:
+        deployment.main()
+    assert caught.value.code == 1
+
+
+def test_preflight_and_migration_modes_cannot_be_combined(monkeypatch):
+    from app import deployment
+    monkeypatch.setattr(deployment, 'dictConfig', lambda config: None)
+    monkeypatch.setattr(deployment, 'get_settings', production_settings)
+    monkeypatch.setattr(deployment.command, 'upgrade', lambda *args: pytest.fail('Contradictory flags must not migrate'))
+    with pytest.raises(SystemExit):
+        deployment.main(check_only=True, migrate_only=True)
 
 
 def test_production_rejects_wildcard_proxy_trust_before_migration(monkeypatch):

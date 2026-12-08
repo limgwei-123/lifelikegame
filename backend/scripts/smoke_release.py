@@ -22,6 +22,11 @@ def docker(*args, check=True):
     return subprocess.run(["docker", *args], check=check, capture_output=True, text=True)
 
 
+def container_logs(name):
+    result = docker('logs', name)
+    return result.stdout + result.stderr
+
+
 def wait_for(check, label, seconds=90):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
@@ -54,6 +59,7 @@ def smoke(image):
         assert services["api"]["ports"][0]["host_ip"] == "127.0.0.1"
         assert services["api"]["environment"]["APP_ENV"] == "production"
         assert services["api"]["environment"]["DATABASE_URL"] == selected_url
+        assert services['api']['restart'] == 'unless-stopped'
     prefix = "lifelikegame-smoke-" + uuid4().hex[:12]
     db, api, network = prefix + "-db", prefix + "-api", prefix + "-net"
     owned_containers = []
@@ -78,6 +84,16 @@ def smoke(image):
             raise AssertionError(f"{method} {path}: expected {status}, received {actual}")
         return data
 
+    def api_ready():
+        nonlocal base_url
+        # Ephemeral host ports can change across Docker restarts. Production's
+        # fixed loopback port does not; rediscover only for this disposable test.
+        ports = docker('port', api, '8000/tcp', check=False).stdout.strip().splitlines()
+        if not ports:
+            return False
+        base_url = 'http://127.0.0.1:' + ports[0].rsplit(':', 1)[1]
+        return request('GET', '/db-health')[0] == 200
+
     def sql(statement, database="lifelikegame_smoke"):
         return docker("exec", db, "psql", "-U", "postgres", "-d", database,
                       "-v", "ON_ERROR_STOP=1", "-tAc", statement).stdout.strip()
@@ -97,12 +113,20 @@ def smoke(image):
         docker("run", "--rm", "--network", network, *env, "--entrypoint", "python", image,
                "-m", "app.deployment", "--check")
         assert sql("SELECT to_regclass('public.alembic_version') IS NULL") == "t"
+        # Ordinary runtime is read-only, even against an empty database.
+        uninitialized = docker('run', '--rm', '--network', network, *env, image, check=False)
+        assert uninitialized.returncode == 1
+        assert sql("SELECT to_regclass('public.alembic_version') IS NULL") == 't'
+        assert sql("SELECT count(*) FROM information_schema.tables WHERE table_schema='public'") == '0'
+        docker('run', '--rm', '--network', network, *env, '--entrypoint', 'python', image,
+               '-m', 'app.deployment', '--migrate')
         owned_containers.append(api)
-        docker("run", "-d", "--name", api, "--network", network, "-p", "127.0.0.1::8000", *env, image)
-        mapping = docker("port", api, "8000/tcp").stdout.strip().splitlines()[0]
-        base_url = "http://127.0.0.1:" + mapping.rsplit(":", 1)[1]
-        wait_for(lambda: request("GET", "/db-health")[0] == 200, "migrated API")
+        docker("run", "-d", "--name", api, "--network", network, '--restart', 'unless-stopped',
+               "-p", "127.0.0.1::8000", *env, image)
+        api_started = time.monotonic()
+        wait_for(api_ready, "migrated API")
         assert sql("SELECT count(*) FROM alembic_version") == "1"
+        version = sql('SELECT version_num FROM alembic_version')
         # Inspect the real image, not just the ignore file's text.
         docker("exec", api, "python", "-c",
                "from pathlib import Path; import os; assert os.getuid()!=0; "
@@ -141,13 +165,33 @@ def smoke(image):
         docker("stop", "--time", "5", db)
         expect("GET", "/health")
         expect("GET", "/db-health", status=503)
+        # End the API process while PostgreSQL is unavailable. Automatic
+        # startup retries may read schema, but must never run migration again.
+        wait_for(lambda: time.monotonic() - api_started >= 11, 'restart monitoring', seconds=20)
+        # Docker kill/stop marks an operator stop and suppresses recovery. Signal
+        # Uvicorn from within its namespace so Docker observes a process exit.
+        docker('exec', api, 'python', '-c', 'import os, signal; os.kill(1, signal.SIGTERM)', check=False)
+        wait_for(lambda: int(docker('inspect', '--format', '{{.RestartCount}}', api).stdout.strip()) >= 1,
+                 'automatic API restart')
+        # Do not restore the DB until a restarted API has actually failed its
+        # schema read and Docker has retried it again. A restart counter alone
+        # could otherwise race Python imports and skip the cold-start failure.
+        wait_for(lambda: 'production_startup_failed' in container_logs(api)
+                 and int(docker('inspect', '--format', '{{.RestartCount}}', api).stdout.strip()) >= 2,
+                 'API schema-check failure and retry while database is offline')
         docker("start", db)
-        wait_for(lambda: request("GET", "/db-health")[0] == 200, "database recovery")
-        print("PASS: liveness/readiness during database outage and recovery", flush=True)
+        wait_for(api_ready, "database recovery")
+        assert sql('SELECT version_num FROM alembic_version') == version
+        assert sql('SELECT count(*) FROM task_completions') == '1'
+        assert sql('SELECT count(*) FROM redemptions') == '1'
+        runtime_logs = container_logs(api)
+        assert 'production_migration_complete' not in runtime_logs
+        print("PASS: liveness/readiness, automatic API recovery after process exit/DB outage, data preserved without migration", flush=True)
 
         # Keep earned progress intact. Build the invalid legacy fixture in a
         # separate disposable database instead of downgrading completed tasks.
         docker("stop", "--time", "10", api)
+        assert docker('inspect', '--format', '{{.State.Running}}', api).stdout.strip() == 'false'
         assert sql("SELECT count(*) FROM task_completions") == "1"
         legacy_database = "lifelikegame_smoke_legacy"
         sql(f"CREATE DATABASE {legacy_database}")
@@ -164,14 +208,15 @@ def smoke(image):
             """, database=legacy_database)
         failed = prefix + "-migration-refusal"
         owned_containers.append(failed)
-        docker("run", "-d", "--name", failed, "--network", network, *legacy_env, image)
+        docker("run", "-d", "--name", failed, "--network", network, *legacy_env,
+               '--entrypoint', 'python', image, '-m', 'app.deployment', '--migrate')
         wait_for(lambda: docker("inspect", "--format", "{{.State.Running}}", failed).stdout.strip() == "false",
                  "invalid-history refusal")
         assert docker("inspect", "--format", "{{.State.ExitCode}}", failed).stdout.strip() == "1"
         assert sql("SELECT version_num FROM alembic_version", database=legacy_database) == previous
         assert sql("SELECT cost_points FROM rewards WHERE id=1", database=legacy_database) == "-1"
         assert sql("SELECT count(*) FROM task_completions") == "1"
-        logs = docker("logs", failed).stdout + docker("logs", failed).stderr
+        logs = container_logs(failed)
         assert "production_startup_failed" in logs
         assert "smoke-only-password" not in logs and "Traceback" not in logs
         print("PASS: invalid historical data refuses startup without repair or version advance", flush=True)
