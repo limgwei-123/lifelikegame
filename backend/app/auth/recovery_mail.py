@@ -1,10 +1,14 @@
-"""SMTP boundary. Never log addresses, tokens, URLs or SMTP exception contents."""
+"""Mail boundary. Never log addresses, codes, credentials or provider responses."""
+import base64
+
 from email.message import EmailMessage
 import logging
 import smtplib
 import ssl
 
-from app.core.config import get_settings
+import requests
+
+from app.core.config import Settings, get_settings
 
 logger = logging.getLogger(__name__)
 
@@ -12,7 +16,7 @@ logger = logging.getLogger(__name__)
 def send_reset_email(email: str, code: str, language: str) -> None:
     settings = get_settings()
     message = EmailMessage()
-    message['From'] = settings.smtp_from
+    message['From'] = settings.gmail_from if settings.recovery_mail_provider == 'gmail_api' else settings.smtp_from
     message['To'] = email
     chinese = language == 'zh-CN'
     message['Subject'] = '重置 Lifelikegame 密码' if chinese else 'Reset your Lifelikegame password'
@@ -21,6 +25,9 @@ def send_reset_email(email: str, code: str, language: str) -> None:
         if chinese else
         f'Your Lifelikegame password recovery code is:\n\n{code}\n\nReturn to the app to enter it and set a new password. The code expires in 10 minutes and can only be used once. Do not share it.\n\nIf you did not request this, ignore this email.'
     )
+    if settings.recovery_mail_provider == 'gmail_api':
+        send_gmail_message(message, settings)
+        return
     context = ssl.create_default_context()
     if settings.smtp_security == 'ssl':
         connection = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10, context=context)
@@ -32,6 +39,37 @@ def send_reset_email(email: str, code: str, language: str) -> None:
         if settings.smtp_username:
             smtp.login(settings.smtp_username, settings.smtp_password.get_secret_value())
         smtp.send_message(message)
+
+
+def send_gmail_message(message: EmailMessage, settings: Settings) -> None:
+    # Low-volume recovery: refresh per send, without storing mutable token state.
+    # Do not retry sends automatically: a timeout may follow a successful send.
+    response = requests.post(
+        'https://oauth2.googleapis.com/token',
+        data={
+            'client_id': settings.gmail_client_id,
+            'client_secret': settings.gmail_client_secret.get_secret_value(),
+            'refresh_token': settings.gmail_refresh_token.get_secret_value(),
+            'grant_type': 'refresh_token',
+        },
+        timeout=10, allow_redirects=False,
+    )
+    response.raise_for_status()
+    if response.status_code != 200:
+        raise ValueError('Gmail authorization failed')
+    token = response.json().get('access_token')
+    if not isinstance(token, str) or not token or '\r' in token or '\n' in token:
+        raise ValueError('Gmail authorization failed')
+    response = requests.post(
+        'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+        headers={'Authorization': f'Bearer {token}'},
+        json={'raw': base64.urlsafe_b64encode(message.as_bytes()).decode('ascii')},
+        timeout=10, allow_redirects=False,
+    )
+    response.raise_for_status()
+    # requests does not consider redirects errors. Never follow one with secrets.
+    if not 200 <= response.status_code < 300:
+        raise ValueError('Gmail delivery failed')
 
 
 def deliver_reset_email(email: str, code: str, language: str) -> None:

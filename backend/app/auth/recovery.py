@@ -26,7 +26,7 @@ class RecoveryUnavailable(AppError):
 
 def require_recovery_config() -> None:
     settings = get_settings()
-    if not (settings.smtp_host and settings.smtp_from):
+    if not settings.recovery_mail_configured:
         raise RecoveryUnavailable()
 
 

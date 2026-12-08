@@ -25,6 +25,24 @@ class Settings(BaseSettings):
     def clean_google_client_id(cls, value):
         return value.strip() or None if isinstance(value, str) else value
 
+    recovery_mail_provider: Literal['smtp', 'gmail_api'] = 'smtp'
+    gmail_from: str | None = None
+    gmail_client_id: str | None = None
+    gmail_client_secret: SecretStr | None = None
+    gmail_refresh_token: SecretStr | None = None
+
+    @field_validator('gmail_from', 'gmail_client_id', 'gmail_client_secret', 'gmail_refresh_token', mode='before')
+    @classmethod
+    def clean_gmail_settings(cls, value):
+        return value.strip() or None if isinstance(value, str) else value
+
+    @property
+    def recovery_mail_configured(self) -> bool:
+        if self.recovery_mail_provider == 'gmail_api':
+            return bool(self.gmail_from and self.gmail_client_id
+                        and self.gmail_client_secret and self.gmail_refresh_token)
+        return bool(self.smtp_host and self.smtp_from)
+
     smtp_host: str | None = None
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_from: str | None = None
@@ -34,6 +52,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode='after')
     def validate_recovery(self):
+        if self.recovery_mail_provider == 'gmail_api' and not self.recovery_mail_configured:
+            raise ValueError('Gmail API requires GMAIL_FROM, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET and GMAIL_REFRESH_TOKEN')
+        if self.gmail_from:
+            # Accept a single mailbox only; never allow injected MIME headers.
+            from pydantic import EmailStr
+            self.gmail_from = str(TypeAdapter(EmailStr).validate_python(self.gmail_from))
         if self.app_env == 'production' and self.smtp_host and self.smtp_security == 'plain':
             raise ValueError('Production SMTP must use TLS')
         if bool(self.smtp_username) != bool(self.smtp_password):
